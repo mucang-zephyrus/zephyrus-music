@@ -91,6 +91,7 @@ export default {
     whatsNew: '新機能',
     done: '完了',
     viewTesters: 'テスター表記',
+    noNotes: '更新内容はまだありません',
     cancel: '後で更新',
     checking: '更新を確認中...',
     prepareDownload: 'ダウンロード準備中...',

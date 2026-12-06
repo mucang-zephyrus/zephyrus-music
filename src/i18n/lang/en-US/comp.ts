@@ -91,6 +91,7 @@ export default {
     whatsNew: "What's new",
     done: 'Done',
     viewTesters: 'Tester credits',
+    noNotes: 'No release notes yet',
     cancel: 'Do not update',
     checking: 'Checking for updates...',
     prepareDownload: 'Preparing to download...',

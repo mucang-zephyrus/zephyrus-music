@@ -87,6 +87,7 @@ export default {
     whatsNew: '新功能',
     done: '完成',
     viewTesters: '更新鸣谢',
+    noNotes: '暂无更新说明',
     cancel: '暂不更新',
     checking: '检查更新中...',
     prepareDownload: '准备下载...',

@@ -90,6 +90,7 @@ export default {
     whatsNew: '새 기능',
     done: '완료',
     viewTesters: '테스터 크레딧',
+    noNotes: '업데이트 노트가 아직 없습니다',
     cancel: '나중에 업데이트',
     checking: '업데이트 확인 중...',
     prepareDownload: '다운로드 준비 중...',

@@ -48,13 +48,18 @@
                   </div>
                 </div>
               </template>
-              <!-- 发布说明无结构化条目时退回整段说明 -->
-              <div
-                v-else
-                class="changelog-fallback stag"
-                style="--stag-delay: 260ms"
-                v-html="parsedReleaseNotes"
-              />
+              <!-- 发布说明无结构化条目时退回整段说明；两者皆无时给空态文案 -->
+              <template v-else>
+                <div
+                  v-if="parsedReleaseNotes.trim()"
+                  class="changelog-fallback stag"
+                  style="--stag-delay: 260ms"
+                  v-html="parsedReleaseNotes"
+                />
+                <p v-else class="changelog-empty stag" style="--stag-delay: 260ms">
+                  {{ t('comp.update.noNotes') }}
+                </p>
+              </template>
               <button
                 v-if="testers.length"
                 type="button"
@@ -141,6 +146,7 @@ import {
   startApkDownload
 } from '@/services/androidNative';
 import { APP_VERSION, IS_TEST_BUILD } from '@/utils/appVersion';
+import { parseChangelog, resolveWelcomeNotes } from '@/utils/changelog';
 import { renderReleaseNotes } from '@/utils/releaseNotes';
 import { checkUpdate, type UpdateResult } from '@/utils/update';
 
@@ -153,8 +159,6 @@ const LAST_SEEN_VERSION_KEY = 'app-last-seen-version';
 const SERVER_DOWNLOAD_URL = 'https://mucang.xyz/zephyrus/apks/zephyrus-player-latest.apk';
 /** 阶段一（居中标题）停留时长 */
 const SPLASH_MS = 1600;
-/** 结构化更新点上限 */
-const CHANGELOG_LIMIT = 5;
 
 // ==================== 场景与阶段 ====================
 // update=发现新版本（composable 驱动）；welcome=版本变化后的更新完成欢迎
@@ -198,40 +202,34 @@ function handleBackdropDismiss() {
 }
 
 // ==================== 结构化更新点解析 ====================
-// 发布说明约定格式：`- 标题 | 说明 | ri-图标名`（说明与图标可省略）
-interface ChangelogItem {
-  title: string;
-  desc: string;
-  icon: string;
-}
+// 解析规则在 utils/changelog：`- 标题 | 说明 | ri-图标名`（说明与图标可省略）
 
-function parseChangelog(body: string): ChangelogItem[] {
-  const items: ChangelogItem[] = [];
-  for (const rawLine of body.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!/^\*\s|^- /.test(line)) continue;
-    const text = line.replace(/^[-*]\s*/, '').trim();
-    if (!text || text.startsWith('<!--')) continue;
-    const parts = text.split(/\s*[|｜]\s*/);
-    const title = parts[0]?.trim();
-    if (!title) continue;
-    const icon = parts[2]?.trim();
-    items.push({
-      title,
-      desc: parts[1]?.trim() || '',
-      icon: icon && /^ri-[a-z0-9-]+$/i.test(icon) ? icon : 'ri-music-2-line'
-    });
-    if (items.length >= CHANGELOG_LIMIT) break;
+const changelogItems = computed(() => {
+  if (scenario.value === 'update') {
+    return parseChangelog(updateInfo.value?.releaseInfo?.body || '');
   }
-  return items;
-}
-
-const changelogItems = computed(() =>
-  scenario.value === 'update' ? parseChangelog(updateInfo.value?.releaseInfo?.body || '') : []
-);
+  // 欢迎卡时应用已是最新版、检查更新不会给出 body：读构建期注入的当前版本说明
+  return parseChangelog(
+    resolveWelcomeNotes(
+      typeof __RELEASE_NOTES__ === 'string' ? __RELEASE_NOTES__ : '',
+      updateInfo.value?.releaseInfo?.body
+    )
+  );
+});
 
 const parsedReleaseNotes = computed(() =>
-  renderReleaseNotes(updateInfo.value?.releaseInfo?.body || '')
+  renderReleaseNotes(
+    scenario.value === 'update'
+      ? updateInfo.value?.releaseInfo?.body || ''
+      : resolveWelcomeNotes(
+          typeof __RELEASE_NOTES__ === 'string' ? __RELEASE_NOTES__ : '',
+          updateInfo.value?.releaseInfo?.body
+        )
+  )
+);
+
+const hasChangelog = computed(
+  () => changelogItems.value.length > 0 || parsedReleaseNotes.value.trim().length > 0
 );
 
 // ==================== 下载（自原实现平移） ====================
@@ -610,6 +608,13 @@ onUnmounted(() => {
   font-size: 12px;
   line-height: 1.45;
   color: rgb(255 255 255 / 62%);
+}
+
+.changelog-empty {
+  padding: 18px 0;
+  font-size: 13px;
+  color: rgb(255 255 255 / 55%);
+  text-align: center;
 }
 
 .changelog-fallback {

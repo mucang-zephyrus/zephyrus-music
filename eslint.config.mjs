@@ -60,6 +60,7 @@ export default [
         __APP_VERSION__: 'readonly',
         __TEST_VERSION_CODE__: 'readonly',
         __TEST_RELEASE_NOTES__: 'readonly',
+        __RELEASE_NOTES__: 'readonly',
         __TEST_AGREEMENT_NOTICE__: 'readonly'
       }
     },
@@ -137,6 +138,7 @@ export default [
         __APP_VERSION__: 'readonly',
         __TEST_VERSION_CODE__: 'readonly',
         __TEST_RELEASE_NOTES__: 'readonly',
+        __RELEASE_NOTES__: 'readonly',
         __TEST_AGREEMENT_NOTICE__: 'readonly',
         // Vue 3 特定全局变量
         defineProps: 'readonly',

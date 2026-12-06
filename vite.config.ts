@@ -24,6 +24,14 @@ const isTestBuild = /-test\d+$/.test(appVersion);
 const testNotesPath = resolve('docs/test/releases', `v${appVersion}.md`);
 const testReleaseNotes =
   isTestBuild && existsSync(testNotesPath) ? readFileSync(testNotesPath, 'utf8').trim() : '';
+// 注入当前版本的发布说明，供「更新完成欢迎」卡片展示（无网络依赖）：
+// 正式版取 docs/releases/v{版本}.md，测试版复用测试说明；缺失则为空串走兜底。
+const releaseNotesPath = resolve('docs/releases', `v${appVersion}.md`);
+const releaseNotes = isTestBuild
+  ? testReleaseNotes
+  : existsSync(releaseNotesPath)
+    ? readFileSync(releaseNotesPath, 'utf8').trim()
+    : '';
 const testAgreementNoticePath = resolve('docs/test/agreement-notice.md');
 const testAgreementNotice =
   isTestBuild && existsSync(testAgreementNoticePath)
@@ -40,6 +48,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion),
     __TEST_VERSION_CODE__: JSON.stringify(testVersionCode),
     __TEST_RELEASE_NOTES__: JSON.stringify(testReleaseNotes),
+    __RELEASE_NOTES__: JSON.stringify(releaseNotes),
     __TEST_AGREEMENT_NOTICE__: JSON.stringify(testAgreementNotice)
   },
   base: './',
