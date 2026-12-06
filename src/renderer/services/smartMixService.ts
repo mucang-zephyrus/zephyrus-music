@@ -15,15 +15,17 @@ import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
 import { chooseTransition, type TransitionChoice } from '@/utils/audio/transitionChooser';
 import { getImageLinearBackground } from '@/utils/linearColor';
+import { shouldRefreshTrialSource } from '@/utils/trialPlayback';
 
 import { isAndroidNative } from './androidNative';
 import { type AudioHandle, audioService } from './audioService';
 import { drumDetector } from './drumDetector';
-import { markSessionSnapshotSong } from './playbackSnapshot';
 import { LocalAudioPlayer } from './localAudioPlayer';
 import { NativeAudioPlayer } from './nativeAudioPlayer';
+import { markSessionSnapshotSong } from './playbackSnapshot';
 import { preloadService } from './preloadService';
 import { trackFeatureService } from './trackFeatureService';
+import { hasTrialPlatformCredentials } from './trialPlaybackAccount';
 
 class SmartMixService {
   private isCrossfading = false;
@@ -281,8 +283,13 @@ class SmartMixService {
       nextIndex = (currentIndex + 1) % list.length;
     }
 
-    const nextSong = list[nextIndex];
+    let nextSong = list[nextIndex];
     if (!nextSong) return;
+    // Let the regular playback path resolve a fresh URL with the new login credentials.
+    const needsSignedInSource = () => shouldRefreshTrialSource(
+      nextSong.trialPlaybackSource, nextSong.playMusicUrl, hasTrialPlatformCredentials
+    );
+    if (needsSignedInSource()) return;
 
     // 不 crossfade 到同一首歌
     const currentTrack = audioService.getCurrentTrack();
@@ -312,7 +319,7 @@ class SmartMixService {
           const { getSongDetail } = useSongDetail();
           const detailed = await getSongDetail(nextSong);
           if (detailed?.playMusicUrl) {
-            nextSong.playMusicUrl = detailed.playMusicUrl;
+            nextSong = detailed;
             if (list[nextIndex]) list[nextIndex] = { ...list[nextIndex], ...detailed };
           }
         } catch (error) {
@@ -337,7 +344,7 @@ class SmartMixService {
       }
     } else {
       // 在线歌曲：优先使用预加载的 Howl（非消费式获取）
-      const preloaded = preloadService.peek(nextSong.id);
+      const preloaded = preloadService.peek(nextSong);
       if (preloaded) {
         nextSound = preloaded;
       } else {
@@ -349,10 +356,10 @@ class SmartMixService {
             const { getSongDetail } = useSongDetail();
             const detailed = await getSongDetail(nextSong);
             if (detailed?.playMusicUrl) {
-              nextSong.playMusicUrl = detailed.playMusicUrl;
+              nextSong = detailed;
               // 同步回播放列表
               if (list[nextIndex]) {
-                list[nextIndex] = { ...list[nextIndex], playMusicUrl: detailed.playMusicUrl };
+                list[nextIndex] = { ...list[nextIndex], ...detailed };
               }
             } else {
               // URL 解析失败，跳过 crossfade，回退到正常切歌
@@ -436,7 +443,6 @@ class SmartMixService {
 
     // 触发 crossfade
     if (!this.isPreparationCurrent(sourceTrackId, generation)) return;
-
     // ===== 智能接法决策（folia automix 移植）=====
     // 决策窗口已提前到 1.7×base，此处用积累的 outro 历史与预取的 intro
     // 特征选接法。beatCut 贴着歌尾执行，在此二次等窗后走 seamless 直切；
@@ -479,6 +485,11 @@ class SmartMixService {
       }
     }
 
+    if (!this.isPreparationCurrent(sourceTrackId, generation) || needsSignedInSource()) {
+      if (isAndroidNative()) nextSound.unload();
+      return;
+    }
+
     const crossfadeStarted = await this.doCrossfade(
       nextSound,
       nextSong,
@@ -492,7 +503,7 @@ class SmartMixService {
 
     // crossfade 成功启动后才从预加载缓存中移除
     if (crossfadeStarted && !isAndroidNative() && !isLocalSong(nextSong)) {
-      preloadService.consume(nextSong.id);
+      preloadService.consume(nextSong);
     }
   }
 

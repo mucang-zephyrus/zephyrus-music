@@ -1,5 +1,5 @@
 export interface MobileSettingSearchDefinition {
-  tabId: 'appearance' | 'playback' | 'lyrics' | 'ai' | 'advanced' | 'about';
+  tabId: 'appearance' | 'playback' | 'lyrics' | 'ai' | 'advanced' | 'about' | 'config-backup';
   titleKey?: string;
   descKey?: string;
   title?: string;
@@ -9,8 +9,23 @@ export interface MobileSettingSearchDefinition {
 }
 
 export const MOBILE_SETTING_SEARCH_DEFINITIONS: readonly MobileSettingSearchDefinition[] = [
-  { tabId: 'lyrics', titleKey: 'settings.lyricSettings.hideIntroOutroCredits', descKey: 'settings.lyricSettings.creditDescription', targetId: 'lyric-credits' },
-  { tabId: 'lyrics', titleKey: 'settings.lyricSettings.creditKeywords', descKey: 'settings.lyricSettings.creditKeywordsHelp', targetId: 'lyric-credits' },
+  {
+    tabId: 'config-backup',
+    titleKey: 'settings.sections.config-backup',
+    descKey: 'settings.configBackup.includes'
+  },
+  {
+    tabId: 'lyrics',
+    titleKey: 'settings.lyricSettings.hideIntroOutroCredits',
+    descKey: 'settings.lyricSettings.creditDescription',
+    targetId: 'lyric-credits'
+  },
+  {
+    tabId: 'lyrics',
+    titleKey: 'settings.lyricSettings.creditKeywords',
+    descKey: 'settings.lyricSettings.creditKeywordsHelp',
+    targetId: 'lyric-credits'
+  },
   {
     tabId: 'appearance',
     titleKey: 'settings.basic.themeMode',

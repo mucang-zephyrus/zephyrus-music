@@ -36,10 +36,9 @@ export const getMvDetail = (mvid: string) => {
 };
 
 // 获取 mv 地址
-export const getMvUrl = (id: Number) => {
+export const getMvUrl = (id: number, resolution?: number, signal?: AbortSignal) => {
   return request.get<IData<IMvUrlData>>('/mv/url', {
-    params: {
-      id
-    }
+    params: { id, r: resolution },
+    signal
   });
 };

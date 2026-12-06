@@ -68,7 +68,7 @@
         <router-view v-slot="{ Component }">
           <Transition
             :name="pageTransitionName"
-            :css="!gestureNavigationInProgress"
+            :css="!gestureNavigationInProgress && !announcementTransitionActive"
             @after-enter="pagerBridgeVisible = false"
             @after-leave="onSecondaryLeave"
           >
@@ -251,6 +251,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import MobileSongActionSheet from '@/components/common/MobileSongActionSheet.vue';
 import SharedCoverTransition from '@/components/common/SharedCoverTransition.vue';
+import { announcementTransitionActive } from '@/composables/useAnnouncementTransition';
 import { useDockMergeGesture } from '@/composables/useDockMergeGesture';
 import { useHomeBackground } from '@/composables/useHomeBackground';
 import { useMobilePlayerTransition } from '@/composables/useMobilePlayerTransition';
@@ -809,8 +810,11 @@ watch(
   (path, previous) => {
     const isBottomPath = (value?: string) =>
       Boolean(value) && menuStore.menus.some((item: any) => item.path === value);
-    if (isBottomPath(previous) && !isBottomPath(path)) pagerBridgeVisible.value = true;
-    else if (isBottomPath(path)) pagerBridgeVisible.value = false;
+    if (isBottomPath(previous) && !isBottomPath(path)) {
+      pagerBridgeVisible.value = !announcementTransitionActive.value;
+    } else if (isBottomPath(path)) {
+      pagerBridgeVisible.value = false;
+    }
     if (!isBottomPath(path)) secondaryHostVisible.value = true;
   }
 );
@@ -1881,16 +1885,23 @@ onBeforeUnmount(() => {
   }
 
   &.playlist-mounted.visible :deep(.playlist-panel.embedded) {
+    /* 与形变表面同框：同宽（左下角队列卡），内容被面板自身裁剪不溢出圆角 */
     bottom: 112px;
+    right: auto;
+    left: 12px;
+    width: min(480px, calc(100vw - 24px));
+    overflow: hidden;
   }
 
   &.playlist-mounted:not(.visible) :deep(.playlist-panel.embedded) {
     position: fixed;
     top: auto;
-    right: 12px;
+    right: auto;
     bottom: calc(var(--safe-area-inset-bottom, 0px) + 60px);
     left: 12px;
+    width: min(480px, calc(100vw - 24px));
     height: calc(min(62dvh, 500px) - 56px);
+    overflow: hidden;
   }
 
   /* 带底栏页：只给定位——表面沿用无底栏形态（MobilePlayBar 自身的

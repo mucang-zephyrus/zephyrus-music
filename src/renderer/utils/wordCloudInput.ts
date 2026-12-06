@@ -6,7 +6,8 @@ import type { CloudInput } from './wordCloud';
 /** Display projection only. Providers use milliseconds; TTML already uses seconds. */
 export function providerCloudInputs(
   lines: ILyricText[],
-  format: LyricFormat | 'none'
+  format: LyricFormat | 'none',
+  { blankEndsAreReliable = true } = {}
 ): CloudInput[] {
   const visible = lines.filter((line) => !line.creditHidden);
   return visible.map((line, index) => {
@@ -26,8 +27,15 @@ export function providerCloudInputs(
     const explicit = format !== 'lrc' && format !== 'none' && (line.duration ?? 0) > 0;
     const explicitEnd = explicit ? begin + line.duration! / 1000 : undefined;
     const hasWordEnd = words?.some((word) => word.text.trim() && word.end > word.begin);
-    const end =
-      explicitEnd != null && blankEnd != null
+    const providerEnd =
+      typeof line.reliableEndTime === 'number' && line.reliableEndTime > begin * 1000
+        ? line.reliableEndTime / 1000
+        : undefined;
+    const end = !blankEndsAreReliable
+      ? line.reliableEndTime === null
+        ? undefined
+        : (providerEnd ?? blankEnd)
+      : explicitEnd != null && blankEnd != null
         ? Math.min(explicitEnd, blankEnd)
         : (explicitEnd ?? (hasWordEnd ? undefined : blankEnd));
     return {
@@ -35,7 +43,13 @@ export function providerCloudInputs(
       begin,
       words,
       end,
-      reliableEnd: end !== undefined,
+      reliableEnd: blankEndsAreReliable
+        ? end !== undefined
+        : providerEnd !== undefined
+          ? true
+          : line.reliableEndTime === null
+            ? false
+            : undefined,
       background: line.isBG === true && !line.isDuet,
       duet: line.isDuet === true,
       translation: line.trText,

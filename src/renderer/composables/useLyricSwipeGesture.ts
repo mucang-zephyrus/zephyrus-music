@@ -211,14 +211,9 @@ export function useLyricSwipeGesture(options: LyricSwipeGestureOptions) {
     );
   });
 
-  const backdropStyle = computed<CSSProperties>(() => {
-    if (!previewing.value || !phase.value) return {};
-    const visible = phase.value === 'opening' ? progress.value : 1 - progress.value;
-    return {
-      opacity: String(visible * 0.82),
-      '--immersive-backdrop-blur': `${visible * 12}px`,
-      transition: 'none'
-    };
+  const openProgress = computed(() => {
+    if (!previewing.value || !phase.value) return options.isOpen() ? 1 : 0;
+    return phase.value === 'opening' ? progress.value : 1 - progress.value;
   });
 
   function syncDirection() {
@@ -520,7 +515,7 @@ export function useLyricSwipeGesture(options: LyricSwipeGestureOptions) {
     style,
     overlayStyle,
     underlayStyle,
-    backdropStyle,
+    openProgress,
     onPointerDown,
     onPointerMove,
     onPointerUp,

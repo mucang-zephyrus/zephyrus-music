@@ -110,6 +110,19 @@ describe('impact artist credit', () => {
       outline: '野肆乐队'
     });
   });
+  it.each([
+    ['灯诱LampLure', '灯诱', 'LampLure'],
+    ['LampLure灯诱', '灯诱', 'LampLure'],
+    ['燈誘LampLure', '燈誘', 'LampLure'],
+    ['LampLure燈誘', '燈誘', 'LampLure'],
+    ['STOLEN秘密行动', '秘密行动', 'STOLEN'],
+    ['秘密行动STOLEN', '秘密行动', 'STOLEN'],
+    ['STOLEN秘密行動', '秘密行動', 'STOLEN'],
+    ['秘密行動STOLEN', '秘密行動', 'STOLEN']
+  ])('splits the attached artist alias %s and swaps its roles', (name, chinese, english) => {
+    expect(impactArtistCredit([name], false)).toEqual({ main: chinese, outline: english });
+    expect(impactArtistCredit([name], true)).toEqual({ main: english, outline: chinese });
+  });
   it('preserves unpaired names and collaboration order', () => {
     expect(
       impactArtistCredit(

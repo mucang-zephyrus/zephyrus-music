@@ -11,7 +11,9 @@
       >
         <!-- 背景层：封面模糊 + Aurora 极光 -->
         <div class="background-cover" :style="backgroundCoverStyle"></div>
+        <section-video-background @visibility="videoVisible = $event" />
         <aurora
+          :class="{ 'aurora-over-video': videoVisible }"
           :colorStops="auroraColorStops"
           :amplitude="auroraAmplitude"
           :blend="0.5"
@@ -31,7 +33,21 @@
           @close="close"
           @cycleStyle="cyclePlayerStyle"
           @toggleFullscreen="toggleFullScreen"
-        />
+        >
+          <template #extra>
+            <button
+              v-if="playMusic?.id"
+              type="button"
+              class="player-controls__btn"
+              :aria-label="t('player.sectionVideo.songSettings')"
+              :title="t('player.sectionVideo.songSettings')"
+              @click.stop="showSongSettings = true"
+            >
+              <i class="ri-music-2-line" aria-hidden="true"></i>
+            </button>
+          </template>
+        </player-controls>
+        <mobile-player-settings v-model:visible="showSongSettings" initial-tab="song" />
 
         <!-- 顶部：歌曲信息 -->
         <transition name="info-fade">
@@ -75,7 +91,9 @@
     :style="{ '--accent-color': accentColor, '--accent-color-rgb': accentColorRgb }"
   >
     <div class="background-cover" :style="backgroundCoverStyle"></div>
+    <section-video-background @visibility="videoVisible = $event" />
     <aurora
+      :class="{ 'aurora-over-video': videoVisible }"
       :colorStops="auroraColorStops"
       :amplitude="auroraAmplitude"
       :blend="0.5"
@@ -125,8 +143,11 @@
  */
 import gsap from 'gsap';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import Aurora from '@/components/Aurora.vue';
+import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import { useStyleCustomConfig } from '@/composables/useStyleCustomConfig';
 import { useWordTimedPlayback } from '@/composables/useWordTimedPlayback';
 import { artistList, nowTime, playMusic } from '@/hooks/MusicHook';
@@ -207,6 +228,9 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue']);
 
+const { t } = useI18n();
+const showSongSettings = ref(false);
+const videoVisible = ref(false);
 const playerStore = usePlayerStore();
 const playback = useWordTimedPlayback();
 const lrcArray = playback.displayLines;
@@ -860,6 +884,11 @@ onBeforeUnmount(() => {
   pointer-events: none;
   will-change: transform;
   animation: coverPulse 8s ease-in-out infinite alternate;
+}
+
+.aurora-over-video {
+  z-index: 0;
+  opacity: 0.45;
 }
 
 @keyframes coverPulse {

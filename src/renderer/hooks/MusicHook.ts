@@ -20,7 +20,6 @@ import type { usePlayerStore } from '@/store';
 import { useAmllStore } from '@/store/modules/amll';
 import { useTransitionStore } from '@/store/modules/transition';
 import type { Artist, ILyric, ILyricText, SongResult } from '@/types/music';
-
 import { getTextColors } from '@/utils/linearColor';
 import { projectCreditLyrics } from '@/utils/lyricCredits';
 import { createLyricDisplayPipeline } from '@/utils/lyricDisplayPipeline';
@@ -54,12 +53,15 @@ const getPlayerStore = () => {
   }
   return playerStore;
 };
+export const lyricProjectionPending = ref(false);
+export const projectedLyricSongKey = ref('');
 export const lrcArray = ref<ILyricText[]>([]); // 歌词数组
 export const displayLrcArray = computed(() =>
-  projectCreditLyrics(lrcArray.value, lyricCreditConfig.value)
+  projectCreditLyrics(lrcArray.value, lyricCreditConfig.value, playMusic?.value)
 );
 export const lrcTimeArray = ref<number[]>([]); // 歌词时间数组
 export const nowTime = ref(0); // 当前播放时间
+export const playbackSeekRevision = ref(0);
 export const allTime = ref(0); // 总播放时间
 export const nowIndex = ref(0); // 当前播放歌词
 export const currentLrcProgress = ref(0); // 来存储当前歌词的进度
@@ -166,7 +168,8 @@ const parseLyricsString = async (
           : undefined,
         hasWordByWord: hasWords,
         startTime: line.startTime,
-        duration: line.duration
+        duration: line.duration,
+        reliableEndTime: line.reliableEndTime
       });
 
       lrcTimeArray.push(line.startTime / 1000);
@@ -187,6 +190,8 @@ const setupMusicWatchers = () => {
     () => [lyricSongKey(store.playMusic), store.playMusic.lyric, disabledLyricMerges.value],
     async () => {
       pipeline.invalidate();
+      lyricProjectionPending.value = true;
+      projectedLyricSongKey.value = '';
       const song = store.playMusic as SongResult;
       const songKey = lyricSongKey(song);
       const changedSong = songKey !== previousSongKey;
@@ -221,6 +226,8 @@ const setupMusicWatchers = () => {
         return;
       lrcArray.value = projected.lyric.lrcArray;
       lrcTimeArray.value = projected.lyric.lrcTimeArray;
+      projectedLyricSongKey.value = songKey;
+      lyricProjectionPending.value = false;
       currentLyricMergeContext.value = projected.raw.lrcArray.length
         ? createLyricMergeContext(song, projected.raw, projected.lyric, projected.mergeInfo)
         : null;
@@ -228,7 +235,6 @@ const setupMusicWatchers = () => {
         0,
         findStartedTimedLineIndex(lrcTimeArray.value, nowTime.value + correctionTime.value)
       );
-
     },
     { immediate: true, deep: true }
   );
@@ -327,7 +333,6 @@ const setupAudioListeners = () => {
         if (newIndex !== nowIndex.value) {
           nowIndex.value = newIndex;
           currentLrcProgress.value = 0; // 换行时重置进度
-
         }
 
         // === 逐字歌词行内进度 ===
@@ -400,12 +405,12 @@ const setupAudioListeners = () => {
         const currentTime = currentSound.seek() as number;
         if (typeof currentTime === 'number' && !Number.isNaN(currentTime)) {
           nowTime.value = currentTime;
+          playbackSeekRevision.value++;
 
           // 检查是否需要更新歌词
           const newIndex = getLrcIndex(nowTime.value);
           if (newIndex !== nowIndex.value) {
             nowIndex.value = newIndex;
-
           }
         }
       }
@@ -446,7 +451,6 @@ const setupAudioListeners = () => {
   audioService.on('pause', () => {
     getPlayerStore().setPlayMusic(false);
     clearInterval();
-
   });
 
   const replayMusic = async (retryCount: number = 0) => {
@@ -790,14 +794,12 @@ export const getLrcIndex = (time: number): number => {
   return nowIndex.value;
 };
 
-const hoverTimeline = computed(() => {
+export const hoverTimeline = computed(() => {
   const amllStore = useAmllStore();
   const source = playMusic?.value ? resolveAmllSource(playMusic.value) : null;
   const expectedSource = source ? `${source.platform}:${source.songId}` : null;
   const ttml =
-    expectedSource && amllStore.currentSource === expectedSource
-      ? amllStore.ttmlLyric
-      : null;
+    expectedSource && amllStore.currentSource === expectedSource ? amllStore.ttmlLyric : null;
   return buildLyricHoverTimeline(ttml, lrcArray.value, lrcTimeArray.value);
 });
 
@@ -876,9 +878,7 @@ export const getLrcTimeRange = (index: number) => ({
 // 监听歌词数组变化，当切换歌曲时重新初始化歌词窗口
 watch(
   () => displayLrcArray.value,
-  () => {
-
-  }
+  () => {}
 );
 
 // 导出歌词解析函数供外部使用

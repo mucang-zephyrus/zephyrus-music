@@ -24,6 +24,7 @@ const STYLE_LYRIC_COLORS: Record<MobilePlayerStyleKey, string> = {
   wordCloud: '#ffffff',
   dotMatrix: '#181818',
   impact: '#ffffff',
+  flashLyrics: '#e6e4e0',
   frenzy: '#171717',
   smoke: '#e9f7f2',
   error: '#ffffff'
@@ -69,6 +70,13 @@ const STYLE_SPECIFIC_DEFAULTS: Record<MobilePlayerStyleKey, Record<string, unkno
     cloudFocus: true,
     cloudEstimate: true,
     cloudBackground: 'cover'
+  },
+  flashLyrics: {
+    flashReduceMotion: false,
+    climaxUseThemeColor: false,
+    climaxJumpSync: 'random',
+    shaderTint: 'default',
+    flashWholeLine: false
   },
   impact: {
     impactRough: true,
@@ -217,6 +225,9 @@ export function resolvePlayerStyleConfig(
       }
     }
   }
+  if (config.customFontFamily && (config.customFontAssetId || config.customFontData)) {
+    config.builtinFontId = '';
+  }
   // mesh 出厂值迁移：同 smoke——resolve 结果会被整体固化，老用户存下的旧出厂
   // 60fps/1x 会永久压住新默认（30/0.75，低端机 15/0.5）；等于旧出厂值视为未自定义
   if (styleKey === 'default' && saved) {
@@ -230,10 +241,14 @@ export function resolvePlayerStyleConfig(
       }
     }
   }
-  config.fontWeight = Math.min(900, Math.max(100, Number(config.fontWeight) || 600));
+  const importedFont =
+    config.customFontFamily && (config.customFontAssetId || config.customFontData);
+  const minWeight = importedFont ? 1 : 100;
+  const maxWeight = importedFont ? 1000 : 900;
+  config.fontWeight = Math.min(maxWeight, Math.max(minWeight, Number(config.fontWeight) || 600));
   config.wordDropFontWeight = Math.min(
-    900,
-    Math.max(100, Number(config.wordDropFontWeight) || 900)
+    maxWeight,
+    Math.max(minWeight, Number(config.wordDropFontWeight) || 900)
   );
   config.auxiliaryCenterDisplay = config.auxiliaryCenterDisplay === true;
   config.forceNoWrap = config.forceNoWrap === true;
@@ -416,6 +431,13 @@ export function resolvePlayerStyleConfig(
       )
     )
       config.cloudBackground = 'cover';
+  }
+  if (styleKey === 'flashLyrics') {
+    config.flashReduceMotion = config.flashReduceMotion === true;
+    if (!['random', 'bpm', 'beat', 'energy'].includes(String(config.climaxJumpSync)))
+      config.climaxJumpSync = 'random';
+    if (!['default', 'song'].includes(String(config.shaderTint))) config.shaderTint = 'default';
+    config.flashWholeLine = config.flashWholeLine === true;
   }
   if (styleKey === 'impact') {
     config.impactRough = config.impactRough !== false;

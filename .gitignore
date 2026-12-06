@@ -67,3 +67,18 @@ downloads/
 
 # TypeScript incremental compilation cache
 *.tsbuildinfo
+
+# 临时调试与一次性脚本（不入库）
+.rea-tmp/
+design-previews/
+glm-intro/
+scripts/_bench*.mjs
+scripts/_dbg*.mjs
+scripts/_mv-*
+scripts/_tmp-*.mjs
+scripts/mv-cdp.mjs
+scripts/mv-extract-features.mjs
+scripts/mv/
+scripts/package.json
+scripts/package-lock.json
+scripts/_cdp-test.mjs

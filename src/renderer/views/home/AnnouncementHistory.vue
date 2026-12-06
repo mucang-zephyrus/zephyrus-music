@@ -1,40 +1,38 @@
 <template>
   <section class="announcement-history">
-    <header>
-      <RouterLink to="/" aria-label="返回首页"><i class="ri-arrow-left-line" /></RouterLink>
-      <h1>历史公告</h1>
-    </header>
-    <article
-      v-for="entry in entries"
-      :key="entry.id"
-      :style="transitionStyle(entry.id)"
-      class="announcement-card"
-    >
-      <time v-if="entry.date" :datetime="entry.date">{{ entry.date }}</time>
-      <h2>{{ entry.title }}</h2>
-      <tester-credits
-        v-if="entry.version"
-        :testers="credits[entry.version] || []"
-        :expanded="expanded === entry.id"
-        @expand="expanded = entry.id"
-      />
-      <button v-if="expanded === entry.id" class="action" @click="expanded = ''">
-        返回更新公告
-      </button>
-      <template v-else>
-        <div v-if="entry.version" class="release-notes" v-html="renderReleaseNotes(entry.body)" />
-        <p v-else>{{ entry.body }}</p>
-        <a
-          v-if="entry.url"
-          class="action"
-          :href="entry.url"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {{ entry.buttonText || '查看详情' }} <i class="ri-arrow-right-up-line" />
-        </a>
-      </template>
-    </article>
+    <div class="announcement-history-content">
+      <article
+        v-for="entry in entries"
+        :key="entry.id"
+        :data-announcement-card="entry.id === route.query.selected ? entry.id : undefined"
+        class="announcement-card"
+      >
+        <time v-if="entry.date" :datetime="entry.date">{{ entry.date }}</time>
+        <h2>{{ entry.title }}</h2>
+        <tester-credits
+          v-if="entry.version"
+          :testers="credits[entry.version] || []"
+          :expanded="expanded === entry.id"
+          @expand="expanded = entry.id"
+        />
+        <button v-if="expanded === entry.id" class="action" @click="expanded = ''">
+          返回更新公告
+        </button>
+        <template v-else>
+          <div v-if="entry.version" class="release-notes" v-html="renderReleaseNotes(entry.body)" />
+          <p v-else>{{ entry.body }}</p>
+          <a
+            v-if="entry.url"
+            class="action"
+            :href="entry.url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ entry.buttonText || '查看详情' }} <i class="ri-arrow-right-up-line" />
+          </a>
+        </template>
+      </article>
+    </div>
   </section>
 </template>
 
@@ -50,7 +48,6 @@ import { renderReleaseNotes } from '@/utils/releaseNotes';
 import { getLatestReleaseInfo } from '@/utils/update';
 
 import stableNotes from '../../../../docs/releases/v1.4.2.md?raw';
-import testNotes from '../../../../docs/releases/v1.4.3-test2.md?raw';
 
 interface Entry {
   id: string;
@@ -72,12 +69,12 @@ const releases = ref<Entry[]>([
     body: stableNotes.replace(/^# .*\r?\n+/, '')
   }
 ]);
-if (IS_TEST_BUILD)
+if (IS_TEST_BUILD && __TEST_RELEASE_NOTES__)
   releases.value.unshift({
     id: `release-${APP_VERSION}`,
     title: `v${APP_VERSION} 更新公告`,
     version: APP_VERSION,
-    body: testNotes
+    body: __TEST_RELEASE_NOTES__
   });
 const credits = ref<Record<string, TesterCredit[]>>({});
 const expanded = ref('');
@@ -103,10 +100,6 @@ const entries = computed(() => {
     ...list.filter((item) => item !== target)
   ];
 });
-
-function transitionStyle(id: string) {
-  return id === route.query.selected ? { viewTransitionName: 'current-announcement' } : undefined;
-}
 
 onMounted(async () => {
   void fetchAnnouncements().then((list) => {
@@ -143,28 +136,37 @@ onMounted(async () => {
 
 <style scoped>
 .announcement-history {
+  --announcement-bg: var(--cover-bg, var(--m-bg, var(--floating-inset)));
+  --announcement-surface: var(--cover-surface, var(--m-surface-container, var(--floating-surface)));
+  --announcement-control: var(
+    --cover-surface-hover,
+    var(--m-surface-container-high, var(--floating-control))
+  );
+  --announcement-text: var(--cover-text-primary, var(--m-text-primary, var(--floating-text)));
+  --announcement-secondary: var(
+    --cover-text-secondary,
+    var(--m-text-secondary, var(--floating-muted))
+  );
+  --announcement-focus: color-mix(in srgb, var(--accent-color) 45%, var(--announcement-text));
+  --tester-credit-text: var(--announcement-text);
+  --tester-credit-secondary: var(--announcement-secondary);
+  --tester-credit-surface: var(--announcement-surface);
+  --tester-credit-avatar: var(--announcement-bg);
+  --tester-credit-chip: var(--announcement-control);
+  --tester-credit-color-duration: 220ms;
+
+  min-height: 100%;
+  background-color: var(--announcement-bg);
+  color: var(--announcement-text);
+  text-align: left;
+  transition:
+    background-color var(--tester-credit-color-duration) ease,
+    color var(--tester-credit-color-duration) ease;
+}
+.announcement-history-content {
   width: min(100%, 49rem);
   margin: 0 auto;
-  padding: 20px 16px 48px;
-  color: var(--floating-text);
-}
-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 20px;
-}
-header a {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--floating-control);
-}
-h1 {
-  font-size: 26px;
-  font-weight: 750;
+  padding: calc(var(--mobile-topbar-inset, 60px) + 12px) 16px 48px;
 }
 h2 {
   font-size: 21px;
@@ -173,18 +175,23 @@ h2 {
 }
 .announcement-card {
   margin-bottom: 14px;
-  border: 1px solid var(--floating-line);
+  border: 1px solid var(--m-outline-variant, var(--cover-border, var(--floating-line)));
   border-radius: 24px;
   padding: clamp(17px, 4vw, 28px);
-  background: var(--floating-surface);
+  background-color: var(--announcement-surface);
+  transition:
+    background-color var(--tester-credit-color-duration) ease,
+    border-color var(--tester-credit-color-duration) ease;
 }
 time {
   display: block;
-  color: var(--floating-muted);
+  color: var(--announcement-secondary);
+  transition: color var(--tester-credit-color-duration) ease;
   font-size: 12px;
   margin-bottom: 8px;
 }
-p {
+.announcement-card > p {
+  text-align: left;
   white-space: pre-line;
   line-height: 1.65;
 }
@@ -195,9 +202,16 @@ p {
   margin-top: 14px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: var(--floating-control);
+  background-color: var(--announcement-control);
+  transition: background-color var(--tester-credit-color-duration) ease;
+}
+.action:focus-visible,
+.release-notes :deep(a:focus-visible) {
+  outline: 2px solid var(--announcement-focus);
+  outline-offset: 3px;
 }
 .release-notes {
+  text-align: left;
   margin-top: 12px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -212,5 +226,12 @@ p {
 }
 .release-notes :deep(a) {
   text-decoration: underline;
+  text-decoration-color: var(--announcement-focus);
+  text-underline-offset: 0.2em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .announcement-history {
+    --tester-credit-color-duration: 0ms;
+  }
 }
 </style>

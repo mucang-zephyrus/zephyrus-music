@@ -7,8 +7,8 @@
 import { createDiscreteApi } from 'naive-ui';
 
 import type { ILyric, SongResult } from '@/types/music';
-
 import { parseLyricContent } from '@/utils/localMusicUtils';
+import { applyEntryToSong, needsLocalHydration } from '@/utils/localSongStorage';
 
 let _message: ReturnType<typeof createDiscreteApi>['message'] | null = null;
 const getMessage = () => {
@@ -80,4 +80,40 @@ export function useLocalMusic() {
     loadLocalLyrics,
     handleLocalError
   };
+}
+
+/** 单条本地歌曲回填：查不到条目时原样返回，永不抛错（恢复链不应被回填失败阻塞） */
+export async function hydrateLocalSong(song: SongResult): Promise<SongResult> {
+  if (!needsLocalHydration(song)) return song;
+  try {
+    const { useLocalMusicStore } = await import('@/store/modules/localMusic');
+    const entry = await useLocalMusicStore().getEntryById(String(song.id));
+    if (!entry) return song;
+    return applyEntryToSong(song, entry);
+  } catch {
+    return song;
+  }
+}
+
+/** 启动后台回填：持久化队列与播放历史里的本地歌曲是瘦身落盘的，仅内存补回封面歌词 */
+export async function backfillPersistedLocalSongs(): Promise<void> {
+  const [{ usePlaylistStore }, { usePlayHistoryStore }, { useLocalMusicStore }] = await Promise.all(
+    [
+      import('@/store/modules/playlist'),
+      import('@/store/modules/playHistory'),
+      import('@/store/modules/localMusic')
+    ]
+  );
+  const library = useLocalMusicStore();
+  if (!library.musicList.length) await library.loadFromCache().catch(() => undefined);
+  if (!library.musicList.length) return;
+  const patch = async (song: SongResult): Promise<SongResult> =>
+    needsLocalHydration(song) ? hydrateLocalSong(song) : song;
+
+  const playlist = usePlaylistStore();
+  playlist.playList = await Promise.all(playlist.playList.map(patch));
+  playlist.originalPlayList = await Promise.all(playlist.originalPlayList.map(patch));
+
+  const history = usePlayHistoryStore();
+  history.musicHistory = await Promise.all(history.musicHistory.map(patch));
 }

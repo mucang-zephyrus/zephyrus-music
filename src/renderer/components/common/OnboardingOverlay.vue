@@ -532,9 +532,8 @@ import { useUserStore } from '@/store/modules/user';
 import type { SongResult } from '@/types/music';
 import type { MobilePlayerStyleKey, PlayerStyleCustomConfig } from '@/types/playerStyle';
 import { applyTheme } from '@/utils/theme';
+import { userAgreementText } from '@/utils/userAgreement';
 import StatusBarLyricSettings from '@/views/set/components/StatusBarLyricSettings.vue';
-
-import userAgreementText from '../../../../用户协议.md?raw';
 
 const STORAGE_KEY = 'onboarding-completed';
 const { t, locale } = useI18n();

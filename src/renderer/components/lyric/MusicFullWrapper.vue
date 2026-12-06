@@ -25,6 +25,7 @@ import { computed, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import DefaultMobilePlayerV2 from '@/components/lyric/DefaultMobilePlayerV2.vue';
 import DotMatrixPlayer from '@/components/lyric/DotMatrixPlayer.vue';
 import ErrorMobilePlayer from '@/components/lyric/ErrorMobilePlayer.vue';
+import FlashLyricsPlayer from '@/components/lyric/FlashLyricsPlayer.vue';
 import ImpactPlayer from '@/components/lyric/ImpactPlayer.vue';
 import MusicFull from '@/components/lyric/MusicFull.vue';
 import SmokeMobilePlayer from '@/components/lyric/SmokeMobilePlayer.vue';
@@ -108,6 +109,7 @@ const mobileStyleComponents: Record<string, any> = {
   wordCloud: markRaw(WordCloudPlayer),
   dotMatrix: markRaw(DotMatrixPlayer),
   impact: markRaw(ImpactPlayer),
+  flashLyrics: markRaw(FlashLyricsPlayer),
   smoke: markRaw(SmokeMobilePlayer),
   error: markRaw(ErrorMobilePlayer)
 };
@@ -115,9 +117,9 @@ const mobileStyleComponents: Record<string, any> = {
 const playerStore = usePlayerStore();
 const styleEngine = useStyleEngineStore();
 watch(
-  () => [isMobile.value, playerStore.currentSong?.id] as const,
-  ([mobile, songId]) => {
-    if (mobile && songId) void styleEngine.loadClimaxData(String(songId));
+  () => playerStore.currentSong?.id,
+  (songId) => {
+    if (songId) void styleEngine.loadClimaxData(String(songId));
   },
   { immediate: true }
 );

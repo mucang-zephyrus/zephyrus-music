@@ -9,50 +9,93 @@
       'surface-interaction-active': playerSurfaceFeedback.active.value,
       'song-transitioning': isSongTransitioning,
       'landscape-mode': isLandscape,
-      docked: dockActive
+      docked: dockActive || surfaceDocked,
+      'panel-obscured': panelObscured
     }"
     :style="{ ...transitionStyles, ...dockStyle }"
+    :inert="panelObscured"
     @click="handleSurfaceTap"
     @touchstart.stop="emitInteract"
     @touchend.stop
     @mousedown.stop="emitInteract"
   >
-    <div
-      ref="infoRowRef"
-      class="player-info-row"
-      :class="{ 'info-compact': defaultStyleCompact }"
-      :style="immersiveRowStyle"
-    >
-      <div
-        v-if="!defaultStyleCompact"
-        class="player-info-main"
-        :style="infoSwipeStyle"
-        @pointerdown="onInfoPointerDown"
-        @pointermove="onInfoPointerMove"
-        @pointerup="onInfoPointerUp"
-        @pointercancel="onInfoPointerCancel"
-      >
+    <div class="player-info-row" :class="{ 'info-compact': defaultStyleCompact }">
+      <div class="player-info-slot">
         <div
-          class="player-info-cover-stack"
-          :class="{ 'is-cover-crossfading': isCoverCrossfading }"
-          @pointerdown.stop="coverGesture.onPointerDown"
-          @pointermove.stop="coverGesture.onPointerMove"
-          @pointerup.stop="coverGesture.onPointerUp"
-          @pointercancel.stop="coverGesture.onPointerCancel"
-          @contextmenu.stop="coverGesture.onContextMenu"
+          v-if="!defaultStyleCompact"
+          class="player-info-main"
+          :style="{ ...infoSwipeStyle, opacity: 1 - lyricToolsProgress }"
+          :inert="lyricToolsProgress >= 0.5 && !riseGestureDriving"
+          @pointerdown="onInfoPointerDown"
+          @pointermove="onInfoPointerMove"
+          @pointerup="onInfoPointerUp"
+          @pointercancel="onInfoPointerCancel"
         >
-          <img class="player-info-cover player-info-cover-current" :src="currentCoverUrl" alt="" />
-          <img
-            v-if="isCoverCrossfading && transitionCoverUrl"
-            class="player-info-cover player-info-cover-next"
-            :src="transitionCoverUrl"
-            alt=""
-            aria-hidden="true"
-          />
+          <div
+            class="player-info-cover-stack"
+            :class="{ 'is-cover-crossfading': isCoverCrossfading }"
+            @pointerdown.stop="coverGesture.onPointerDown"
+            @pointermove.stop="coverGesture.onPointerMove"
+            @pointerup.stop="coverGesture.onPointerUp"
+            @pointercancel.stop="coverGesture.onPointerCancel"
+            @contextmenu.stop="coverGesture.onContextMenu"
+          >
+            <img
+              class="player-info-cover player-info-cover-current"
+              :src="currentCoverUrl"
+              alt=""
+            />
+            <img
+              v-if="isCoverCrossfading && transitionCoverUrl"
+              class="player-info-cover player-info-cover-next"
+              :src="transitionCoverUrl"
+              alt=""
+              aria-hidden="true"
+            />
+          </div>
+          <div class="player-info-copy">
+            <strong>{{ songTitle }}</strong>
+            <span>{{ artistText }}</span>
+          </div>
         </div>
-        <div class="player-info-copy">
-          <strong>{{ songTitle }}</strong>
-          <span>{{ artistText }}</span>
+        <div
+          class="lyric-tools"
+          :style="{ opacity: lyricToolsProgress }"
+          :inert="lyricToolsProgress < 0.5"
+          data-no-lyrics-swipe
+        >
+          <button
+            type="button"
+            class="lyric-tool translation-tool"
+            :class="{ 'chip-active': !!aiChipMessage }"
+            :aria-label="t('settings.lyricSettings.showTranslation')"
+            :aria-pressed="lyricOptions.showTranslation"
+            :aria-busy="aiTranslationStatus === 'loading'"
+            :title="
+              aiTranslationStatus === 'error'
+                ? t('player.lyricTools.aiFailed')
+                : t('settings.lyricSettings.showTranslation')
+            "
+            @click="toggleLyricOption('showTranslation')"
+          >
+            <span class="lyric-tool-label" aria-hidden="true">
+              {{ t('player.lyricTools.translation') }}
+            </span>
+            <span class="lyric-tool-chip" aria-hidden="true">
+              <span class="lyric-tool-chip-text">{{ aiChipMessage }}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="lyric-tool"
+            :aria-label="t('settings.lyricSettings.showRomanization')"
+            :aria-pressed="lyricOptions.showRomanization"
+            :title="t('settings.lyricSettings.showRomanization')"
+            @click="toggleLyricOption('showRomanization')"
+          >
+            {{ t('player.lyricTools.romanization') }}
+          </button>
+          <span class="lyric-tool-status" role="status">{{ aiStatusMessage }}</span>
         </div>
       </div>
       <div class="player-info-actions">
@@ -68,6 +111,16 @@
         <button
           type="button"
           class="player-info-action"
+          :aria-label="t('player.lyricTools.comments')"
+          :title="t('player.lyricTools.comments')"
+          :aria-expanded="playerStore.fullCommentsVisible"
+          @click="openComments"
+        >
+          <i class="ri-chat-3-line" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="player-info-action info-settings-action"
           aria-label="播放设置"
           @click="handleShowSettings"
         >
@@ -177,20 +230,6 @@
         <i class="iconfont icon-list"></i>
       </div>
     </div>
-
-    <!-- 信息栏克隆飞行层（AM）：从行矩形飞向顶栏槽位，落点前淡出交接给真顶栏 -->
-    <div
-      v-if="infoFlightVisible"
-      class="info-flight-clone"
-      :style="infoFlightStyle"
-      aria-hidden="true"
-    >
-      <img class="info-flight-cover" :src="currentCoverUrl" alt="" />
-      <div class="info-flight-copy">
-        <strong>{{ songTitle }}</strong>
-        <span>{{ artistText }}</span>
-      </div>
-    </div>
   </div>
   <cover-preview-modal
     v-model:visible="coverGesture.visible.value"
@@ -210,19 +249,25 @@ import { useControlsDock } from '@/composables/useControlsDock';
 import { useCoverPreviewGesture } from '@/composables/useCoverPreviewGesture';
 import {
   decideImmersiveDragSettle,
-  IMMERSIVE_HEADER_SLOT,
   immersiveSurfaceMode,
   prefersReducedMotion,
-  readImmersiveSafeTop,
   requestImmersiveClose,
   requestImmersiveOpen,
   rubberbandClamp01,
   springTo,
   useImmersiveLyrics
 } from '@/composables/useImmersiveLyrics';
+import { useMobilePlayerTransition } from '@/composables/useMobilePlayerTransition';
 import { usePlayerSurfaceFeedback } from '@/composables/usePlayerSurfaceFeedback';
 import { allTime, artistList, nowTime, pause, play, playMusic } from '@/hooks/MusicHook';
 import { usePlayMode } from '@/hooks/usePlayMode';
+import {
+  aiThanksVisible,
+  aiTranslationStatus,
+  lyricOptions,
+  setLyricOption,
+  showLyricPageAiThanks
+} from '@/services/aiLyricTranslation';
 import { audioService } from '@/services/audioService';
 import { useListenTogetherStore } from '@/store/modules/listenTogether';
 import { usePlayerStore } from '@/store/modules/player';
@@ -331,6 +376,8 @@ const props = defineProps<{
   visible?: boolean;
   isFullscreen?: boolean;
   sharedSurface?: boolean;
+  surfaceDocked?: boolean;
+  lyricsProgress?: number;
 }>();
 
 const emit = defineEmits<{
@@ -341,6 +388,7 @@ const emit = defineEmits<{
 }>();
 
 const playerStore = usePlayerStore();
+const playerTransition = useMobilePlayerTransition();
 const styleEngine = useStyleEngineStore();
 const playerSurfaceFeedback = usePlayerSurfaceFeedback();
 const { playMode, playModeIcon, togglePlayMode } = usePlayMode();
@@ -352,6 +400,8 @@ const rootRef = ref<HTMLElement | null>(null);
 const isLandscape = useMediaQuery('(orientation: landscape)');
 
 const controlsPinned = ref(false);
+// 横屏例外：自动隐藏仅收起歌曲信息、保留进度条（设置默认关闭）
+const landscapeKeepProgress = ref(false);
 // default 样式(仅共享底面):歌曲信息只保留大封面下方一处,信息行收成收藏/更多按钮行
 const defaultStyleCompact = ref(false);
 const refreshPinned = () => {
@@ -359,6 +409,7 @@ const refreshPinned = () => {
     const raw = localStorage.getItem('music-full-config');
     const cfg = raw ? JSON.parse(raw) : {};
     controlsPinned.value = cfg.alwaysShowPlayerControls === true;
+    landscapeKeepProgress.value = cfg.landscapeAlwaysShowProgress === true;
     defaultStyleCompact.value =
       props.sharedSurface === true && (cfg.playerStyle || 'default') === 'default';
   } catch {
@@ -378,20 +429,29 @@ const { dockStyle, dockActive, scheduleMeasure } = useControlsDock(progressBarEl
   hidden: () => !props?.visible,
   // sharedSurface（default 样式共享容器）由 BottomSurface 做容器级 dock，
   // 自身再 dock 会双重位移且互相干扰测量（收起面板后控件悬空）
-  enabled: () => !controlsPinned.value && !props.sharedSurface
+  enabled: () => !controlsPinned.value && !props.sharedSurface,
+  getDockEl: () => rootRef.value,
+  // 默认整条移出屏幕；仅横屏且开启「横屏下始终显示进度条」时保留进度条贴底
+  target: () => (landscapeKeepProgress.value && isLandscape.value ? 'progress' : 'offscreen')
 });
 
 watch(
-  () => props?.visible,
-  (visible) => {
-    if (visible) scheduleMeasure();
-  }
+  [
+    rootRef,
+    controlsPinned,
+    landscapeKeepProgress,
+    () => props.visible,
+    () => props.isFullscreen,
+    isLandscape
+  ],
+  scheduleMeasure,
+  { flush: 'post' }
 );
 
 /** dock 状态下容器仍有进度条露在屏幕内，点击任意处唤回完整控件 */
 function handleSurfaceTap(event: MouseEvent) {
   event.stopPropagation();
-  if (dockActive.value) emitInteract();
+  if (dockActive.value || props.surfaceDocked) emitInteract();
 }
 
 const playState = computed(() => playerStore.isPlay);
@@ -569,7 +629,7 @@ const onInfoPointerCancel = (event: PointerEvent) => {
 
 // ── 信息栏上下拖拽 显隐歌词区（其他样式；进度写入 useImmersiveLyrics 单一真值）──
 // 双向跟手：关闭态上拖=升起预览，打开态下拖=下沉预览；中途反转直接重跟踪（§3）。
-// 打开态信息栏保持可见（见 immersiveRowStyle），是下拖关闭的把手。
+// 打开后信息栏淡出，关闭手势继续由顶部歌曲栏接管。
 const immersive = useImmersiveLyrics();
 const riseGestureDriving = ref(false);
 let riseCancelSpring: (() => void) | null = null;
@@ -675,88 +735,91 @@ const queueButtonActive = computed(
   () => playerStore.fullLyricsVisible && immersiveSurfaceMode.value === 'playlist'
 );
 
-/**
- * 信息栏让位（AppleMusic）：激活/展开即整行隐藏，由克隆飞行层接管位移；
- * 展开后下拖关闭的把手是顶部沉浸栏（useStyleImmersiveHeaderCollapse）。
- */
-const immersiveRowStyle = computed(() => {
-  const p = immersive.progress.value;
-  if (p <= 0.001) return undefined;
-  return {
-    opacity: '0',
-    transition: 'none',
-    pointerEvents: 'none'
-  } as Record<string, string>;
+const lyricToolsProgress = computed(() => {
+  if (immersiveSurfaceMode.value !== 'lyrics') return 0;
+  // 彩色样式侧滑进度经 publishImmersiveLyricsReveal 发布；default 样式回退 rise 进度
+  return props.lyricsProgress ?? immersive.lyricsReveal.value;
 });
-
-// ── 信息栏克隆飞行（AM）：整行内容从行矩形飞向顶栏槽位，落点前交叉给真顶栏 ──
-const infoRowRef = ref<HTMLElement | null>(null);
-interface InfoFlightRects {
-  source: { left: number; top: number; width: number; height: number };
-  targetTop: number;
-}
-const infoFlightRects = ref<InfoFlightRects | null>(null);
-
-function captureInfoFlightRects() {
-  if (!infoRowRef.value) {
-    infoFlightRects.value = null;
-    return;
-  }
-  const rect = infoRowRef.value.getBoundingClientRect();
-  if (rect.width < 80 || rect.height < 24) {
-    infoFlightRects.value = null;
-    return;
-  }
-  infoFlightRects.value = {
-    source: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-    targetTop: readImmersiveSafeTop() + IMMERSIVE_HEADER_SLOT.topInset
-  };
-}
-
-// rise 驱动期间保持矩形；完全关闭后清理
-watch(
-  () => immersive.progress.value,
-  (p) => {
-    if (immersive.variant.value !== 'rise') return;
-    if (p > 0.001 && !infoFlightRects.value) captureInfoFlightRects();
-    if (p <= 0.001) infoFlightRects.value = null;
-  }
-);
-
-const infoFlightVisible = computed(
+const panelObscured = computed(
   () =>
-    !!infoFlightRects.value &&
-    immersive.variant.value === 'rise' &&
-    immersive.progress.value > 0.001 &&
-    immersive.progress.value < 0.999
+    playerStore.fullCommentsVisible ||
+    playerStore.playerSettingsVisible ||
+    (playerStore.fullLyricsVisible && immersiveSurfaceMode.value === 'settings')
 );
+const pageVisible = ref(!document.hidden);
+function updatePageVisibility() {
+  pageVisible.value = !document.hidden;
+}
+onMounted(() => document.addEventListener('visibilitychange', updatePageVisibility));
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', updatePageVisibility));
 
-const infoFlightStyle = computed<Record<string, string>>(() => {
-  const rects = infoFlightRects.value;
-  if (!rects) return {} as Record<string, string>;
-  const p = Math.max(0, Math.min(1, immersive.progress.value));
-  const lerp = (a: number, b: number) => a + (b - a) * p;
-  const targetLeft = IMMERSIVE_HEADER_SLOT.inset;
-  const targetWidth = Math.max(240, window.innerWidth - IMMERSIVE_HEADER_SLOT.inset * 2);
-  return {
-    position: 'fixed',
-    left: `${lerp(rects.source.left, targetLeft).toFixed(2)}px`,
-    top: `${lerp(rects.source.top, rects.targetTop).toFixed(2)}px`,
-    width: `${lerp(rects.source.width, targetWidth).toFixed(2)}px`,
-    height: `${lerp(rects.source.height, IMMERSIVE_HEADER_SLOT.size + 4).toFixed(2)}px`,
-    opacity: (1 - Math.max(0, Math.min(1, (p - 0.85) / 0.15))).toFixed(3),
-    zIndex: '60',
-    pointerEvents: 'none',
-    transform: 'translateZ(0)',
-    transition: 'none'
-  };
+const lyricToolsOpen = computed(() => {
+  const state = playerTransition.state.value;
+  return (
+    playerStore.musicFull &&
+    playerStore.fullLyricsVisible &&
+    lyricToolsProgress.value >= 0.99 &&
+    pageVisible.value &&
+    !panelObscured.value &&
+    (state === 'open' || state === 'idle') &&
+    props.visible &&
+    !dockActive.value &&
+    !props.surfaceDocked
+  );
 });
-
+watch(
+  () => lyricToolsOpen.value && lyricOptions.showTranslation,
+  (ready) => {
+    if (ready) showLyricPageAiThanks();
+  },
+  { immediate: true, flush: 'post' }
+);
+const showAiThanks = computed(
+  () => lyricToolsOpen.value && lyricOptions.showTranslation && aiThanksVisible.value
+);
+const aiStatusMessage = computed(() => {
+  if (!lyricOptions.showTranslation) return '';
+  if (showAiThanks.value) return t('player.lyricTools.aiThanks');
+  if (aiTranslationStatus.value === 'loading') return t('player.lyricTools.aiLoading');
+  if (aiTranslationStatus.value === 'error') return t('player.lyricTools.aiFailed');
+  return '';
+});
+// 失败胶囊自动收起：错误态不会自行翻转，展示 ~2.6s 后撤下；重试失败会重新计时
+const aiErrorDismissed = ref(false);
+let aiErrorTimer = 0;
+watch(
+  () => aiStatusMessage.value && aiTranslationStatus.value === 'error',
+  (isError) => {
+    if (aiErrorTimer) window.clearTimeout(aiErrorTimer);
+    aiErrorTimer = 0;
+    if (!isError) {
+      aiErrorDismissed.value = false;
+      return;
+    }
+    aiErrorTimer = window.setTimeout(() => {
+      aiErrorTimer = 0;
+      aiErrorDismissed.value = true;
+    }, 2600);
+  }
+);
 onBeforeUnmount(() => {
-  if (infoSwipeTimer) window.clearTimeout(infoSwipeTimer);
-  riseCancelSpring?.();
-  riseCancelSpring = null;
+  if (aiErrorTimer) window.clearTimeout(aiErrorTimer);
 });
+const aiChipMessage = computed(() => {
+  const message = aiStatusMessage.value;
+  if (!message) return '';
+  if (aiTranslationStatus.value === 'error' && aiErrorDismissed.value) return '';
+  return message;
+});
+
+function toggleLyricOption(key: 'showTranslation' | 'showRomanization') {
+  setLyricOption(key, !lyricOptions[key]);
+  emitInteract();
+}
+
+function openComments() {
+  playerStore.setFullCommentsVisible(true);
+}
 
 function handleTogglePlayMode() {
   togglePlayMode();
@@ -897,6 +960,7 @@ const handleScrubPointerCancel = (e: PointerEvent) => {
   opacity: 0;
   transition:
     opacity 0.3s ease,
+    transform 0.35s cubic-bezier(0.32, 0.72, 0, 1),
     border-color var(--player-glass-feedback-duration, 220ms) ease,
     background-color var(--player-glass-feedback-duration, 220ms) ease,
     box-shadow var(--player-glass-feedback-duration, 220ms) ease;
@@ -916,6 +980,11 @@ const handleScrubPointerCancel = (e: PointerEvent) => {
   &.docked {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  &.panel-obscured {
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* 横屏横条：进度条横贯顶部，下方一行 = 信息区 + 控制按钮 */
@@ -951,7 +1020,7 @@ const handleScrubPointerCancel = (e: PointerEvent) => {
       margin-bottom: 0;
       min-height: 44px;
 
-      .player-info-actions {
+      .info-settings-action {
         display: none;
       }
     }
@@ -1001,52 +1070,153 @@ const handleScrubPointerCancel = (e: PointerEvent) => {
   touch-action: none;
 }
 
-/* 信息栏克隆飞行层（AM）：位置/尺寸由内联样式逐帧驱动 */
-.info-flight-clone {
+.player-info-row.info-compact {
+  min-height: 38px;
+  margin-bottom: 6px;
+}
+
+.player-info-slot {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+}
+
+.player-info-main,
+.lyric-tools {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.lyric-tools {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.lyric-tool {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(var(--player-ink-rgb, 255, 255, 255), 0.1);
+  color: rgba(var(--player-ink-rgb, 255, 255, 255), 0.68);
+  font-size: 15px;
+  font-weight: 650;
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    padding 240ms ease,
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 按压果冻：横向压扁纵向微拉伸，松手经回弹曲线弹回 */
+.lyric-tool:active {
+  transform: scale(0.9, 1.06);
+}
+
+.lyric-tools[inert] .lyric-tool {
+  pointer-events: none;
+}
+
+.lyric-tool[aria-pressed='true'] {
+  background: rgba(var(--player-ink-rgb, 255, 255, 255), 0.23);
+  color: rgb(var(--player-ink-rgb, 255, 255, 255));
+}
+
+.lyric-tool:focus-visible,
+.player-info-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.lyric-tool-label {
+  white-space: nowrap;
+}
+
+/* AI 状态/鸣谢胶囊：直接在翻译按钮自身的圆角矩形上变形展开，
+   按钮宽度随内容生长，音译按钮被 flex 布局自然推开（避让） */
+.translation-tool {
+  position: relative;
   overflow: hidden;
+  transform-origin: left center;
 }
 
-.info-flight-cover {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex: none;
+.translation-tool .lyric-tool-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 150ms ease;
 }
 
-.info-flight-copy {
-  display: flex;
-  flex: 1;
+.translation-tool.chip-active .lyric-tool-label {
+  opacity: 0;
+}
+
+.lyric-tool-chip {
+  display: inline-grid;
+  grid-template-columns: 0fr;
   min-width: 0;
-  flex-direction: column;
-  gap: 2px;
+  transition: grid-template-columns 320ms cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 
-.info-flight-copy strong {
+.lyric-tool-chip-text {
+  min-width: 0;
   overflow: hidden;
-  font-size: 16px;
-  font-weight: 700;
-  color: #fff;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
 }
 
-.info-flight-copy span {
+.translation-tool.chip-active {
+  width: auto;
+  min-width: 38px;
+  padding-inline: 11px;
+  /* 果冻变形发生在按钮自身的圆角矩形上：横向压扁→过冲→回压→落定 */
+  animation: chip-stretch 620ms both;
+}
+
+.translation-tool.chip-active .lyric-tool-chip {
+  grid-template-columns: 1fr;
+}
+
+/* 按钮自身变形：左锚点向右伸展，横向过冲→纵向回压→二次微过冲→落定 */
+@keyframes chip-stretch {
+  0% {
+    transform: scale(0.62, 1.18);
+  }
+  38% {
+    transform: scale(1.1, 0.88);
+  }
+  64% {
+    transform: scale(0.95, 1.06);
+  }
+  84% {
+    transform: scale(1.03, 0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.lyric-tool-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
   overflow: hidden;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.62);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* default 样式共享底面:去掉信息主体后整行右对齐收窄,只留收藏/更多 */
-.player-info-row.info-compact {
-  justify-content: flex-end;
-  min-height: 36px;
-  margin-bottom: 6px;
 }
 
 .player-info-main {
@@ -1449,6 +1619,24 @@ const handleScrubPointerCancel = (e: PointerEvent) => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .translation-tool.chip-active {
+    animation: none;
+  }
+
+  .lyric-tool-chip {
+    transition: none;
+  }
+
+  .lyric-tool {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .lyric-tool:active {
+    transform: none;
+  }
+
   .mobile-controls {
     transition-duration: 100ms;
   }

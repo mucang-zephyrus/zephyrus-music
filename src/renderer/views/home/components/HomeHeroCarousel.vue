@@ -4,13 +4,14 @@
  * 两张卡横向分页吸附，右缘露出下一张卡；漫游卡随明暗、云卡恒定深色。
  */
 import { useDocumentVisibility, usePreferredReducedMotion } from '@vueuse/core';
-import { computed, inject, nextTick, onMounted, type Ref, ref } from 'vue';
+import { computed, inject, onMounted, type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import { type Announcement, fetchAnnouncements } from '@/api/announcements';
 import { loadServerSongs, type ServerSong, serverSongToSongResult } from '@/api/serverSongs';
 import MoltenMetalBackground from '@/components/common/MoltenMetalBackground.vue';
+import { openAnnouncementWithTransition } from '@/composables/useAnnouncementTransition';
 import { playMusic } from '@/hooks/MusicHook';
 import { useIntelligenceModeStore } from '@/store/modules/intelligenceMode';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
@@ -101,21 +102,14 @@ function isPhoneDevice(): boolean {
   return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 }
 
-async function openAnnouncementHistory() {
+async function openAnnouncementHistory(event: MouseEvent) {
   const item = announcement.value;
   if (!item) return;
-  const go = async () => {
-    await router.push({ name: 'announcements', query: { selected: String(item.id) } });
-    await nextTick();
-  };
-  if (
-    document.startViewTransition &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
-    document.startViewTransition(go);
-  } else {
-    await go();
-  }
+  const source = (event.currentTarget as HTMLElement).closest<HTMLElement>('.hero-card');
+  const id = String(item.id);
+  await openAnnouncementWithTransition(source, id, () =>
+    router.push({ name: 'announcements', query: { selected: id } })
+  );
 }
 
 function openAnnouncement() {
@@ -284,11 +278,7 @@ onMounted(async () => {
       </article>
 
       <!-- 第三张卡：启动时拉取最新公告，支持内部设置及外部专辑链接。 -->
-      <article
-        v-if="announcement"
-        class="hero-card announce"
-        style="view-transition-name: current-announcement"
-      >
+      <article v-if="announcement" class="hero-card announce">
         <span class="announce-badge">{{ announcement.title }}</span>
         <span v-if="announcement.date" class="announce-date">{{ announcement.date }}</span>
         <button
@@ -437,6 +427,8 @@ onMounted(async () => {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  text-align: left;
+  white-space: pre-line;
   font-size: 12.5px;
   line-height: 1.72;
   color: var(--m-text-primary, #20211f);

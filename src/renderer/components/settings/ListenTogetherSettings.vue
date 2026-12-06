@@ -5,7 +5,11 @@
         <span class="lt-title">{{ t('listenTogether.settings.title') }}</span>
         <span class="lt-description">{{ t('listenTogether.settings.desc') }}</span>
       </div>
-      <n-switch :value="isSessionActive" aria-label="一起听" @update:value="handleSwitchToggle" />
+      <settings-capsule
+        :model-value="isSessionActive"
+        aria-label="一起听"
+        @update:model-value="handleSwitchToggle"
+      />
     </div>
 
     <!-- 未加入：创建 / 加入 -->
@@ -64,10 +68,11 @@
 </template>
 
 <script setup lang="ts">
-import { NButton, NInput, NSwitch, useMessage } from 'naive-ui';
+import { NButton, NInput, useMessage } from 'naive-ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { listenTogetherService } from '@/services/listenTogetherService';
 import { useListenTogetherStore } from '@/store/modules/listenTogether';
 import { buildListenRelayUrl } from '@/utils/qrCodeUtil';

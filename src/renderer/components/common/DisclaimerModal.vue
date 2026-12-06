@@ -1,187 +1,177 @@
 <template>
   <Teleport to="body">
-    <Transition name="disclaimer-modal">
-      <div
-        v-if="showDisclaimer"
-        class="fixed inset-0 z-[999999] flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
-      >
+    <dialog ref="dialog" class="agreement" aria-labelledby="agreement-title" @cancel.prevent>
+      <div class="agreement-inner">
+        <header>
+          <h2 id="agreement-title" ref="heading" tabindex="-1">{{ t('comp.agreement.title') }}</h2>
+          <p>{{ t('comp.agreement.read') }}</p>
+        </header>
         <div
-          class="w-full max-w-md max-h-[85vh] rounded-3xl overflow-hidden flex flex-col border border-white/10 disclaimer-sheet"
-        >
-          <!-- 标题 -->
-          <div class="px-6 pt-8 pb-4 flex-shrink-0">
-            <h2 class="text-xl font-bold text-white text-center">用户协议</h2>
-            <p class="text-xs text-white/40 text-center mt-1">请阅读以下协议后继续使用</p>
-          </div>
-
-          <!-- 协议内容（Markdown 渲染） -->
-          <div class="flex-1 overflow-y-auto px-6 pb-4 max-w-none">
-            <div class="disclaimer-markdown" v-html="agreementHtml"></div>
-          </div>
-
-          <!-- 按钮 -->
-          <div class="px-6 pb-8 pt-2 space-y-3 flex-shrink-0">
-            <button @click="handleAgree" class="disclaimer-primary-btn">
-              <span class="flex items-center justify-center gap-2">
-                <i class="ri-check-line text-lg"></i>
-                同意并继续
-              </span>
-            </button>
-
-            <button
-              @click="handleDisagree"
-              class="w-full py-2.5 rounded-full text-sm font-medium text-[var(--floating-muted)] active:text-[var(--floating-text)] transition-colors"
-            >
-              不同意，退出应用
-            </button>
-          </div>
-        </div>
+          class="agreement-markdown"
+          role="region"
+          aria-labelledby="agreement-title"
+          tabindex="0"
+          lang="zh-CN"
+          v-html="agreementHtml"
+        ></div>
+        <footer>
+          <button type="button" @click="decline">
+            {{ t(native ? 'comp.agreement.exit' : 'comp.agreement.decline') }}
+          </button>
+          <button type="button" class="primary" @click="accept">
+            {{ t('comp.agreement.accept') }}
+          </button>
+        </footer>
+        <p v-if="declined" class="declined" role="status">{{ t('comp.agreement.closeTab') }}</p>
       </div>
-    </Transition>
+    </dialog>
   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { marked } from 'marked';
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import userAgreementText from '../../../../用户协议.md?raw';
+import { exitApp, isAndroidNative } from '@/services/androidNative';
+import { registerMobileBackLayer } from '@/services/mobileBackStack';
+import { userAgreementText } from '@/utils/userAgreement';
 
-const DISCLAIMER_AGREED_KEY = 'disclaimer_agreed_timestamp';
-const ONBOARDING_COMPLETED_KEY = 'onboarding-completed';
-
-const showDisclaimer = ref(false);
-const isTransitioning = ref(false);
+const emit = defineEmits<{ agree: [] }>();
+const { t } = useI18n();
+const dialog = ref<HTMLDialogElement>();
+const heading = ref<HTMLElement>();
+const declined = ref(false);
+const native = isAndroidNative();
 const agreementHtml = marked.parse(userAgreementText, { async: false });
 
-const shouldShowDisclaimer = () => {
-  // 未同意过协议，且引导已完成（引导流程本身包含协议步骤；
-  // 新装用户由 OnboardingOverlay 的协议步骤负责，避免双重弹窗）
-  return (
-    !localStorage.getItem(DISCLAIMER_AGREED_KEY) &&
-    Boolean(localStorage.getItem(ONBOARDING_COMPLETED_KEY))
-  );
-};
+function accept() {
+  localStorage.setItem('disclaimer_agreed_timestamp', Date.now().toString());
+  dialog.value?.close();
+  emit('agree');
+}
 
-const handleAgree = () => {
-  if (isTransitioning.value) return;
-  isTransitioning.value = true;
+function decline() {
+  if (native) exitApp();
+  else declined.value = true;
+}
 
-  localStorage.setItem(DISCLAIMER_AGREED_KEY, Date.now().toString());
-  showDisclaimer.value = false;
-
-  setTimeout(() => {
-    isTransitioning.value = false;
-  }, 300);
-};
-
-const handleDisagree = () => {
-  if (isTransitioning.value) return;
-  isTransitioning.value = true;
-
-  window.close();
-  isTransitioning.value = false;
-};
+const unregisterBack = registerMobileBackLayer({
+  id: 'user-agreement',
+  priority: 2000,
+  isActive: () => Boolean(dialog.value?.open),
+  onBack: () => true
+});
 
 onMounted(() => {
-  if (shouldShowDisclaimer()) {
-    showDisclaimer.value = true;
-  }
+  dialog.value?.showModal();
+  heading.value?.focus();
 });
+onBeforeUnmount(unregisterBack);
 </script>
 
 <style scoped>
-/* 实色表面（毛玻璃已下线） */
-.disclaimer-sheet {
+.agreement {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100% - 32px));
+  max-height: min(720px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--floating-line);
+  border-radius: 20px;
   background: var(--floating-surface);
   color: var(--floating-text);
-  box-shadow:
-    0 16px 48px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-.disclaimer-primary-btn {
-  width: 100%;
-  padding: 14px 0;
-  border: none;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #1a1a1c;
-  background: var(--accent-color, #d4a056);
-  cursor: pointer;
-  transition:
-    transform 0.15s ease,
-    opacity 0.2s ease;
+.agreement::backdrop {
+  background: rgb(0 0 0 / 58%);
 }
 
-.disclaimer-primary-btn:active {
-  transform: scale(0.98);
+.agreement-inner {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: min(718px, calc(100dvh - 34px));
 }
 
-.disclaimer-modal-enter-active,
-.disclaimer-modal-leave-active {
-  transition: opacity 0.3s ease;
+header,
+footer {
+  flex: none;
+  padding: 14px 18px;
 }
 
-.disclaimer-modal-enter-from,
-.disclaimer-modal-leave-to {
-  opacity: 0;
+header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
 }
 
-/* 协议 Markdown 深色排版（未启用 tailwind typography，手写覆盖防止黑字） */
-.disclaimer-markdown {
+header p,
+.declined {
+  margin: 4px 0 0;
   font-size: 13px;
-  line-height: 1.75;
-  color: var(--floating-text);
-  text-align: left;
+  color: var(--floating-muted);
 }
 
-.disclaimer-markdown h1,
-.disclaimer-markdown h2,
-.disclaimer-markdown h3 {
-  margin: 1.2em 0 0.5em;
+.agreement-markdown {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px;
+  border-block: 1px solid var(--floating-line);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.agreement-markdown:focus-visible {
+  outline-offset: -3px;
+}
+
+.agreement-markdown :deep(h1) {
+  display: none;
+}
+
+.agreement-markdown :deep(h2) {
+  margin: 1em 0 0.35em;
   font-size: 15px;
   font-weight: 700;
-  color: #fff;
 }
 
-.disclaimer-markdown h1:first-child,
-.disclaimer-markdown h2:first-child,
-.disclaimer-markdown p:first-child {
-  margin-top: 0;
+.agreement-markdown :deep(p) {
+  margin: 0.55em 0;
 }
 
-.disclaimer-markdown p,
-.disclaimer-markdown ul,
-.disclaimer-markdown ol {
-  margin: 0.6em 0;
-}
-
-.disclaimer-markdown ul,
-.disclaimer-markdown ol {
-  padding-left: 1.4em;
-}
-
-.disclaimer-markdown li {
-  margin: 0.3em 0;
-  list-style: inherit;
-}
-
-.disclaimer-markdown strong {
-  color: #fff;
-}
-
-.disclaimer-markdown a {
-  color: var(--accent-color, #fff);
+.agreement-markdown :deep(a) {
   text-decoration: underline;
 }
 
-.disclaimer-markdown code {
-  padding: 0.1em 0.4em;
-  border-radius: 6px;
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button {
+  flex: 1 1 105px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 999px;
   background: var(--floating-control);
-  font-size: 0.9em;
   color: var(--floating-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+button.primary {
+  background: var(--accent-color, #d4a056);
+  color: #1a1a1c;
+}
+
+.declined {
+  padding: 0 18px 12px;
 }
 </style>

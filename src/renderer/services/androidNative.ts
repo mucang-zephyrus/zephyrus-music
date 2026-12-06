@@ -55,6 +55,8 @@ type NativeBridge = {
   setStatusBarLyricPreviewVisible?: (visible: boolean) => boolean;
   updateStatusBarLyricState?: (stateJson: string) => void;
   setStatusBarLyricTimeline?: (timelineJson: string) => void;
+  hasStatusBarLyricFont?: (id: string) => boolean;
+  saveConfigBackup?: (name: string, encryptedContent: string) => boolean;
   installStatusBarLyricFont?: (name: string, base64Data: string) => string;
   saveBase64ImageToGallery?: (dataUrl: string, fileName: string) => boolean;
   pickAudioFolder?: () => void;
@@ -96,6 +98,7 @@ type NativeBridge = {
 declare global {
   interface Window {
     AndroidNative?: NativeBridge;
+    __configBackupSaved?: (status: 'saved' | 'cancelled' | 'error') => void;
     __nativeAudioEvent?: (payload: string | Record<string, unknown>) => void;
     __localMusicFolderPicked?: (uri: string | null) => void;
     __localLibraryResult?: (requestId: string, json: string) => void;
@@ -393,7 +396,7 @@ export function installStatusBarLyricFont(file: File): Promise<string> {
   if (!isAndroidNative() || !window.AndroidNative!.installStatusBarLyricFont) {
     return Promise.reject(new Error('当前环境不支持原生字体安装'));
   }
-  if (file.size > 20 * 1024 * 1024) return Promise.reject(new Error('字体文件不能超过 20MB'));
+  if (file.size > 30 * 1024 * 1024) return Promise.reject(new Error('字体文件不能超过 30 MB'));
   if (!/\.(ttf|otf)$/i.test(file.name)) return Promise.reject(new Error('仅支持 TTF/OTF 字体'));
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

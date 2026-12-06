@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computed, nextTick, ref } from 'vue';
 
-import { type TtmlLine, type TtmlLyric,ttmlToTimedLines } from '@/services/ttmlParser';
+import { type TtmlLine, type TtmlLyric, ttmlToTimedLines } from '@/services/ttmlParser';
 import type { ILyricText } from '@/types/music';
 import { providerLyricsToAmll, ttmlLyricsToAmll } from '@/utils/amllLyricAdapter';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/utils/lyricCredits';
 
 const enabled = normalizeCreditConfig({ hideIntroOutroCredits: true });
+const track = { name: '星空-樂章', ar: [{ name: 'The Band' }, { name: '樂隊' }] };
 const rows = (...texts: string[]): ILyricText[] =>
   texts.map((text, i) => ({
     text,
@@ -51,6 +52,45 @@ describe('intro/outro credit recognition', () => {
     expect(
       hidden(['编曲：甲', '正文', '制作统筹:乙'], { ...enabled, lyricCreditKeywords: words })
     ).toEqual([0, 2]);
+  });
+  it.each(['星空-乐章 - the band / 乐队', '星空-樂章-The Band/樂隊'])(
+    'treats the exact song and artist credit as an intro/outro marker: %s',
+    (credit) => {
+      const source = rows(
+        '作曲:甲',
+        credit,
+        '星空-乐章-另一位歌手',
+        credit,
+        '正文',
+        credit,
+        '制作:乙'
+      );
+      const display = projectCreditLyrics(source, enabled, track);
+      expect(display.map((line) => line.text)).toEqual([
+        '',
+        '',
+        '星空-乐章-另一位歌手',
+        credit,
+        '正文',
+        '',
+        ''
+      ]);
+      expect(display[1]).toMatchObject({ creditHidden: true, startTime: 3000 });
+      expect(projectCreditLyrics(source, normalizeCreditConfig(), track)).toBe(source);
+      expect(projectCreditLyrics(source, { ...enabled, lyricCreditKeywords: [] }, track)).toBe(
+        source
+      );
+    }
+  );
+  it('requires the complete title and artist, including fallback provider metadata', () => {
+    const source = rows('歌名-歌手', '歌名 - 歌手唱了起来', '另一首 - 歌手');
+    const metadata = { ar: [], song: { name: '歌名', artists: [{ name: '歌手' }] } };
+    expect(projectCreditLyrics(source, enabled, metadata).map((line) => line.text)).toEqual([
+      '',
+      '歌名 - 歌手唱了起来',
+      '另一首 - 歌手'
+    ]);
+    expect(projectCreditLyrics(source, enabled)).toBe(source);
   });
   it('preserves blank boundaries, titles, continuation lines, mid-song credits and unknown compound fields', () => {
     expect(
@@ -90,7 +130,10 @@ describe('intro/outro credit recognition', () => {
     expect(map.originalToVisible).toEqual([-1, 0, -1]);
     const amll = providerLyricsToAmll(display);
     expect(amll.map((line) => line.startTime)).toEqual([0, 3000, 6000]);
-    expect(amll[1].endTime).toBe(6000);
+    // 有词级时间的行以词尾为可靠结束边界（5500），不再拉伸到下一行起点；
+    // 无可靠结尾的行由 __zephyrusInferredEnd 标记，增量重载按可推断结尾处理
+    expect(amll[1].endTime).toBe(5500);
+    expect(amll[1].__zephyrusInferredEnd).toBe(false);
     expect(amll[2].words.map((word) => word.word).join('')).toBe('');
   });
   it('recomputes without modifying playback state when settings or async sources change', async () => {
@@ -134,7 +177,7 @@ describe('TTML credit groups', () => {
         line('編曲：甲', 0),
         { ...line('backing', 1), isBackground: true },
         line('正文', 4),
-        line('錄音:乙', 8)
+        line('星空-乐章-The Band / 乐队', 8)
       ],
       duration: 12,
       timingMode: 'word',
@@ -143,7 +186,7 @@ describe('TTML credit groups', () => {
       meta: {}
     } as TtmlLyric;
     const before = JSON.stringify(lyric);
-    const projected = projectCreditTtml(lyric, enabled)!;
+    const projected = projectCreditTtml(lyric, enabled, track)!;
     expect(projected.lines[0]).toMatchObject({
       text: '',
       words: [],
@@ -155,6 +198,7 @@ describe('TTML credit groups', () => {
     });
     expect(projected.lines[1].text).toBe('');
     expect(projected.lines[2]).toMatchObject({ text: lyric.lines[2].text, creditOriginalIndex: 4 });
+    expect(projected.lines[3]).toMatchObject({ text: '', creditHidden: true, begin: 8, end: 10 });
     expect(ttmlToTimedLines(projected).map((row) => row.startTime)).toEqual([0, 4000, 8000]);
     expect(
       ttmlLyricsToAmll(projected).some((row) =>
@@ -172,12 +216,14 @@ describe('shared persisted credit configuration', () => {
       'music-full-config',
       JSON.stringify({ playerStyle: 'smoke', showTranslation: false })
     );
-    const { lyricCreditConfig, saveLyricCreditConfig } =
+    const { lyricCreditConfig, mergeStoredLyricConfig, saveLyricCreditConfig } =
       await import('@/services/lyricCreditConfig');
     saveLyricCreditConfig({ hideIntroOutroCredits: true, lyricCreditKeywords: [] });
     expect(lyricCreditConfig.value).toEqual({
       hideIntroOutroCredits: true,
-      lyricCreditKeywords: []
+      lyricCreditKeywords: [],
+      lyricPunctuationMode: 'keep',
+      removeLyricParentheticals: false
     });
     expect(JSON.parse(localStorage.getItem('music-full-config')!)).toMatchObject({
       playerStyle: 'smoke',
@@ -185,6 +231,10 @@ describe('shared persisted credit configuration', () => {
     });
     saveLyricCreditConfig({ lyricCreditKeywords: [...DEFAULT_LYRIC_CREDIT_KEYWORDS] });
     expect(lyricCreditConfig.value.hideIntroOutroCredits).toBe(true);
+    saveLyricCreditConfig({ lyricPunctuationMode: 'space', removeLyricParentheticals: true });
+    expect(
+      mergeStoredLyricConfig({ lyricPunctuationMode: 'keep', removeLyricParentheticals: false })
+    ).toMatchObject({ lyricPunctuationMode: 'space', removeLyricParentheticals: true });
     localStorage.setItem(
       'music-full-config',
       JSON.stringify({ hideIntroOutroCredits: false, lyricCreditKeywords: ['編曲'] })

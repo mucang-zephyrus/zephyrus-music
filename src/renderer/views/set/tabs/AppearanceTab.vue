@@ -16,10 +16,11 @@
         <template #action>
           <div class="flex items-center gap-3 max-md:flex-wrap">
             <div class="flex items-center gap-2">
-              <n-switch v-model:value="setData.autoTheme" @update:value="handleAutoThemeChange">
-                <template #checked><i class="ri-smartphone-line"></i></template>
-                <template #unchecked><i class="ri-settings-line"></i></template>
-              </n-switch>
+              <settings-capsule
+                v-model="setData.autoTheme"
+                :aria-label="t('settings.basic.autoTheme')"
+                @update:model-value="handleAutoThemeChange"
+              />
               <span class="text-sm text-gray-500 max-md:hidden">
                 {{
                   setData.autoTheme
@@ -28,14 +29,12 @@
                 }}
               </span>
             </div>
-            <n-switch
-              v-model:value="isDarkTheme"
+            <settings-capsule
+              v-model="isDarkTheme"
               :disabled="setData.autoTheme"
               :class="{ 'opacity-50': setData.autoTheme }"
-            >
-              <template #checked><i class="ri-moon-line"></i></template>
-              <template #unchecked><i class="ri-sun-line"></i></template>
-            </n-switch>
+              :aria-label="t('settings.onboarding.themeDark')"
+            />
           </div>
         </template>
       </setting-item>
@@ -143,6 +142,7 @@ import { useI18n } from 'vue-i18n';
 
 import AppColorPicker from '@/components/common/AppColorPicker.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { useHomeBackground } from '@/composables/useHomeBackground';
 import { useSettingsStore } from '@/store/modules/settings';
 import { compressImage } from '@/utils/imageCompress';

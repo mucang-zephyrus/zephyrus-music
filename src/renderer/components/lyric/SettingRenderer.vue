@@ -7,11 +7,10 @@
       <!-- 布尔开关 -->
       <div v-else-if="item.type === 'boolean' && isSettingVisible(item)" class="setting-item">
         <span>{{ item.label }}</span>
-        <input
-          type="checkbox"
-          :checked="getConfigValue(item.key!)"
-          @change="setConfigValue(item.key!, ($event.target as HTMLInputElement).checked)"
-          class="toggle-switch"
+        <settings-capsule
+          :aria-label="item.label"
+          :model-value="getConfigValue(item.key!) === true"
+          @update:model-value="setConfigValue(item.key!, $event)"
         />
       </div>
 
@@ -44,15 +43,20 @@
       </div>
 
       <!-- 单选按钮组 -->
-      <div v-else-if="item.type === 'radio' && item.options" class="space-y-2">
+      <div
+        v-else-if="item.type === 'radio' && item.options"
+        class="space-y-2"
+        role="radiogroup"
+        :aria-label="item.label"
+      >
         <template v-for="(opt, optIdx) in item.options" :key="optIdx">
           <div v-if="isOptionVisible(item, opt)" class="setting-item">
             <span>{{ opt.label }}</span>
-            <input
-              type="checkbox"
-              :checked="getConfigValue(item.key!) === opt.value"
-              @change="setConfigValue(item.key!, opt.value)"
-              class="toggle-switch"
+            <settings-capsule
+              role="radio"
+              :aria-label="opt.label"
+              :model-value="getConfigValue(item.key!) === opt.value"
+              @update:model-value="setConfigValue(item.key!, opt.value)"
             />
           </div>
         </template>
@@ -99,6 +103,7 @@
 import { ref } from 'vue';
 
 import AppColorPicker from '@/components/common/AppColorPicker.vue';
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import type { SettingItem } from '@/playerStyles/registry';
 import type { LyricConfig } from '@/types/lyric';
 
@@ -187,39 +192,6 @@ function checkCondition(condition: {
 
 .setting-item:hover {
   background: var(--d-surface-hover);
-}
-
-/* Toggle switch */
-.toggle-switch {
-  appearance: none;
-  width: 44px;
-  height: 24px;
-  background: var(--d-surface-active);
-  border-radius: 12px;
-  position: relative;
-  cursor: pointer;
-  transition: var(--d-transition-colors);
-  flex-shrink: 0;
-}
-
-.toggle-switch::before {
-  content: '';
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  background: white;
-  border-radius: 50%;
-  left: 2px;
-  top: 2px;
-  transition: all 0.3s;
-}
-
-.toggle-switch:checked {
-  background: var(--accent-color, #888);
-}
-
-.toggle-switch:checked::before {
-  left: 22px;
 }
 
 /* Divider */

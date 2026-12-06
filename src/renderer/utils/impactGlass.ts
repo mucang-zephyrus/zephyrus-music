@@ -48,14 +48,18 @@ export function drawGlass(
   palette: Palette,
   climax: number,
   beat: number,
-  time: number
+  time: number,
+  baseOpacity = 1
 ) {
   const base = ctx.createLinearGradient(0, 0, width, height);
   base.addColorStop(0, palette.glass);
   base.addColorStop(0.5, palette.glassCenter);
   base.addColorStop(1, palette.glass);
+  ctx.save();
+  ctx.globalAlpha *= baseOpacity;
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, width, height);
+  ctx.restore();
 
   const beams = [
     [0.04, 0, 0.2, 0, 0.84, 0.84, 0.44, 0.6],

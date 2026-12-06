@@ -39,6 +39,8 @@
         @touchstart="onSwipeCloseTouchStart"
         @touchend="onSwipeCloseTouchEnd"
       >
+        <section-video-background />
+
         <!-- 鼓点闪白（高潮时段） -->
         <beat-flash-layer />
 
@@ -121,9 +123,10 @@
 
         <!-- 半透明遮罩 + 滚动歌词（点击歌词时显示） -->
         <div
-          v-show="showFullLyrics || lyricsSwipePreview || risePreviewing"
+          v-show="backdropProgress > 0"
           class="lyrics-mask"
-          :style="riseMaskStyle || lyricsBackdropStyle"
+          :style="{ '--immersive-backdrop-progress': backdropProgress }"
+          :class="{ 'backdrop-interactive': showFullLyrics }"
           @click="closeImmersive()"
         ></div>
         <mobile-comments-overlay :gesture="commentsSwipe" />
@@ -205,6 +208,7 @@
         <mobile-controls-area
           :visible="controlsVisible"
           :is-fullscreen="showFullLyrics"
+          :lyrics-progress="lyricsProgress"
           @close="closeImmersive"
           @showPlaylist="openPlaylist"
           @show-settings="showPlayerSettings = true"
@@ -248,6 +252,7 @@ import StaggeredClimaxLyrics from '@/components/lyric/StaggeredClimaxLyrics.vue'
 import TtmlWordEffectLayer from '@/components/lyric/TtmlWordEffectLayer.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import {
@@ -306,7 +311,7 @@ const {
   style: lyricsSwipeStyle,
   overlayStyle: lyricsOverlayStyle,
   underlayStyle: lyricsUnderlayStyle,
-  backdropStyle: lyricsBackdropStyle,
+  openProgress: lyricsSwipeOpenProgress,
   previewing: lyricsSwipePreview,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
@@ -333,13 +338,15 @@ const {
   risePreviewing,
   immersiveProgress,
   riseOverlayStyle,
-  riseMaskStyle,
+  backdropProgress,
+  lyricsProgress,
   closeImmersive,
   resetOnGestureClose
 } = useStyleImmersiveLyrics({
   showFullLyrics,
   closeAnimated: closeLyricsAnimated,
-  swipePreviewing: () => lyricsSwipePreview.value
+  swipePreviewing: () => lyricsSwipePreview.value,
+  swipeOpenProgress: () => lyricsSwipeOpenProgress.value
 });
 const immersiveHeaderCollapse = useStyleImmersiveHeaderCollapse(closeImmersive);
 const immersiveHeaderDragStyle = computed(() =>
@@ -937,7 +944,7 @@ function openPlaylist() {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  --immersive-backdrop-shade: 0.5;
   z-index: 8;
   cursor: pointer;
 }

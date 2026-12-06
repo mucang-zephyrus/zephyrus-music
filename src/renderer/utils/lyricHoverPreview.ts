@@ -13,6 +13,7 @@ export interface HoverLyricLine {
   words: HoverLyricWord[];
   translations: TtmlAuxiliaryText[];
   romanizations: TtmlAuxiliaryText[];
+  reliableEnd?: boolean;
   background: boolean;
   duet: boolean;
   begin: number;
@@ -40,6 +41,7 @@ export function buildLyricHoverTimeline(
           words: ttml.timingMode === 'word' ? voice.words.map((word) => ({ ...word })) : [],
           translations: voice.translations,
           romanizations: voice.romanizations,
+          reliableEnd: Math.max(voice.end, ...voice.words.map((word) => word.end)) > voice.begin,
           background: voiceIndex > 0,
           duet,
           begin: voice.begin,
@@ -59,7 +61,10 @@ export function buildLyricHoverTimeline(
           ? Math.max(...line.words.map((word) => (word.startTime + word.duration) / 1000))
           : null;
       // LRC only supplies starts: its display range ends at the next timestamp.
-      const end = timedEnd ?? times[index + 1] ?? Infinity;
+      const confirmedEnd =
+        typeof line.reliableEndTime === 'number' ? line.reliableEndTime / 1000 : null;
+      const reliableEnd = confirmedEnd ?? (line.reliableEndTime === undefined ? timedEnd : null);
+      const end = confirmedEnd ?? timedEnd ?? times[index + 1] ?? Infinity;
       return [
         {
           key: `provider:${index}`,
@@ -73,6 +78,7 @@ export function buildLyricHoverTimeline(
             : [],
           translations: line.trText ? [{ text: line.trText, role: 'translation' }] : [],
           romanizations: line.romaText ? [{ text: line.romaText, role: 'roman' }] : [],
+          reliableEnd: reliableEnd !== null && reliableEnd > begin,
           background: Boolean(line.isBG),
           duet: Boolean(line.isDuet),
           begin,

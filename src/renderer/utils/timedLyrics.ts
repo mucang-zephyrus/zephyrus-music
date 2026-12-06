@@ -41,7 +41,8 @@ export function parseTimedLyrics(payload: string, options: TimedLyricOptions = {
       words,
       hasWordByWord: Boolean(words?.length),
       startTime: line.startTime,
-      duration: line.duration
+      duration: line.duration,
+      reliableEndTime: line.reliableEndTime
     };
   });
 

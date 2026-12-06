@@ -43,6 +43,7 @@
         @touchstart="onSwipeCloseTouchStart"
         @touchend="onSwipeCloseTouchEnd"
       >
+        <section-video-background />
         <transition name="star-chart-header">
           <header v-show="controlsVisible" class="song-header">
             <p class="song-title">{{ songTitle }}</p>
@@ -133,9 +134,10 @@
         </button>
 
         <div
-          v-show="showFullLyrics || lyricsSwipePreview || risePreviewing"
+          v-show="backdropProgress > 0"
           class="lyrics-backdrop"
-          :style="riseMaskStyle || lyricsBackdropStyle"
+          :style="{ '--immersive-backdrop-progress': backdropProgress }"
+          :class="{ 'backdrop-interactive': showFullLyrics }"
           @click="closeImmersive()"
         />
         <mobile-comments-overlay :gesture="commentsSwipe" />
@@ -203,6 +205,7 @@
         <mobile-controls-area
           :visible="controlsVisible"
           :is-fullscreen="showFullLyrics"
+          :lyrics-progress="lyricsProgress"
           @close="closeImmersive"
           @showPlaylist="openPlaylist"
           @show-settings="showPlayerSettings = true"
@@ -235,6 +238,7 @@ import MobileScrollingLyrics from '@/components/lyric/MobileScrollingLyrics.vue'
 import CoverPreviewModal from '@/components/player/CoverPreviewModal.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import {
@@ -284,7 +288,7 @@ const {
   style: lyricsSwipeStyle,
   overlayStyle: lyricsOverlayStyle,
   underlayStyle: lyricsUnderlayStyle,
-  backdropStyle: lyricsBackdropStyle,
+  openProgress: lyricsSwipeOpenProgress,
   previewing: lyricsSwipePreview,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
@@ -311,13 +315,15 @@ const {
   risePreviewing,
   immersiveProgress,
   riseOverlayStyle,
-  riseMaskStyle,
+  backdropProgress,
+  lyricsProgress,
   closeImmersive,
   resetOnGestureClose
 } = useStyleImmersiveLyrics({
   showFullLyrics,
   closeAnimated: closeLyricsAnimated,
-  swipePreviewing: () => lyricsSwipePreview.value
+  swipePreviewing: () => lyricsSwipePreview.value,
+  swipeOpenProgress: () => lyricsSwipeOpenProgress.value
 });
 const immersiveHeaderCollapse = useStyleImmersiveHeaderCollapse(closeImmersive);
 const immersiveHeaderDragStyle = computed(() =>
@@ -1131,8 +1137,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 45;
-  background: #0b0b0b;
-  backdrop-filter: none;
+  --immersive-backdrop-shade: 0.65;
 }
 
 .scrolling-lyrics-overlay {

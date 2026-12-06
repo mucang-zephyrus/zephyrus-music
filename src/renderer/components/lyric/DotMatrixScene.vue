@@ -1,5 +1,11 @@
 <template>
-  <div ref="root" class="dot-matrix-scene" :data-phase="playback.phase" :data-grid-step="grid.step">
+  <div
+    ref="root"
+    class="dot-matrix-scene"
+    :class="{ 'video-background-active': transparentBackground }"
+    :data-phase="playback.phase"
+    :data-grid-step="grid.step"
+  >
     <canvas ref="canvas" aria-hidden="true" />
     <div class="matrix-accessible" role="status">{{ currentText }}</div>
     <div
@@ -53,6 +59,7 @@ const props = defineProps<{
   time: number;
   playing: boolean;
   active: boolean;
+  transparentBackground?: boolean;
   font: string;
   config: PlayerStyleCustomConfig;
   reduced: boolean;
@@ -98,7 +105,12 @@ let highEnergy = false,
 let beats: { time: number; strength: number }[] = [];
 const rasterCanvas = document.createElement('canvas');
 const rasterContext = rasterCanvas.getContext('2d', { willReadFrequently: true });
-let raster = rasterContext ? createMatrixFontRaster(rasterContext, props.font) : undefined;
+function makeRaster() {
+  return rasterContext
+    ? createMatrixFontRaster(rasterContext, props.font, props.config.fontWeight)
+    : undefined;
+}
+let raster = makeRaster();
 function rebuildMask() {
   if (!raster) return;
   mask = buildMatrixMask(
@@ -115,7 +127,7 @@ async function rebuildLines() {
   lines.value = buildMatrixLines(props.inputs);
   await Promise.all([ensureWordSplitterReady(), loadMatrixFonts().catch(() => undefined)]);
   if (token !== generation) return;
-  raster = rasterContext ? createMatrixFontRaster(rasterContext, props.font) : undefined;
+  raster = makeRaster();
   lines.value = buildMatrixLines(props.inputs, splitLyricsWithTags);
   resize();
 }
@@ -207,7 +219,8 @@ function draw(now: number) {
     }
   const ratio = canvas.value.width / g.width;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.fillStyle = '#fff';
+  ctx.clearRect(0, 0, g.width, g.height);
+  ctx.fillStyle = props.transparentBackground ? 'rgba(255,255,255,0.55)' : '#fff';
   ctx.fillRect(0, 0, g.width, g.height);
   // A link joins two existing diagonal neighbours; endpoints share the background lattice.
   ctx.lineWidth = Math.max(0.7, g.step * 0.12);
@@ -265,6 +278,7 @@ function visibility() {
     frame = 0;
   } else wake();
 }
+watch(() => props.transparentBackground, wake);
 watch(() => [props.inputs, props.song.key, props.font, props.config.fontWeight], rebuildLines);
 watch(() => [props.config.dotSpacing], resize);
 watch(
@@ -377,5 +391,8 @@ canvas {
 }
 .matrix-subtitles p {
   margin: 4px 0;
+}
+.video-background-active {
+  background: transparent;
 }
 </style>

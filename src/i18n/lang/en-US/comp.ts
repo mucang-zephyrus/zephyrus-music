@@ -1,6 +1,21 @@
 export default {
+  agreement: {
+    title: 'User Agreement',
+    read: 'Please read the user agreement (in Chinese).',
+    exit: 'Decline and exit',
+    decline: 'Decline',
+    accept: 'Agree and continue',
+    closeTab: 'You can close this tab to exit.'
+  },
+  trialPlayback: {
+    title: 'Song preview',
+    description: 'You’re listening to a preview. Sign in to hear the full song.',
+    keepListening: 'Keep listening',
+    login: 'Sign in'
+  },
   smartLyricMerge: {
-    legacySnapshot: 'A legacy lyric snapshot is being preserved. Smart processing will resume only when the original lyrics can be retrieved.',
+    legacySnapshot:
+      'A legacy lyric snapshot is being preserved. Smart processing will resume only when the original lyrics can be retrieved.',
     notice:
       'These lyrics use smart translation merging. If something is wrong, tap here to report it.',
     title: 'Smart lyric merging feedback',
@@ -71,6 +86,11 @@ export default {
   update: {
     title: 'New version found',
     currentVersion: 'Current version',
+    brandNew: 'New release',
+    welcomeTitle: 'Updated to',
+    whatsNew: "What's new",
+    done: 'Done',
+    viewTesters: 'Tester credits',
     cancel: 'Do not update',
     checking: 'Checking for updates...',
     prepareDownload: 'Preparing to download...',

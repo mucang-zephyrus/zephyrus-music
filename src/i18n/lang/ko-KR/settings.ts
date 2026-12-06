@@ -1,10 +1,50 @@
 export default {
+  configBackup: {
+    title: '설정 백업',
+    export: '설정 내보내기',
+    includes:
+      '음악 계정과 복원 가능한 로그인 상태, 플레이어 설정, 일반 설정, 세션 비디오 규칙이 암호화 백업에 저장됩니다. 글꼴, 배경 이미지, 비디오 파일은 포함되지 않습니다.',
+    keyExplanation: '복원 키는 백업 파일과 따로 보관하세요. 가져오기 시 둘 다 필요합니다.',
+    key: '복원 키',
+    copy: '키 복사',
+    save: '백업 저장',
+    import: '설정 가져오기',
+    restoreExplanation: '백업 파일을 선택하고 복원 키를 입력하면 복원될 내용을 확인할 수 있습니다.',
+    file: '백업 파일',
+    preview: '복원 내용 미리보기',
+    summary: '일반 설정 {general}항목, 플레이어 설정 {player}항목, 세션 비디오 규칙 {rules}건',
+    accounts: '백업된 음악 계정',
+    confirmExplanation:
+      '확인하면 유효한 백업 설정이 해당 설정을 덮어씁니다. 같은 계정은 이 기기의 기존 세션을 우선합니다.',
+    confirm: '복원 확인',
+    cancel: '취소',
+    restored: '설정을 복원했습니다',
+    sessions: '{count}개의 로그인 상태를 복원했습니다.',
+    relogin: '다음 계정은 다시 로그인해야 합니다',
+    assets: '다음 소재는 다시 선택해야 합니다',
+    background: '배경 이미지',
+    font: '글꼴',
+    video: '비디오',
+    reload: '완료 후 다시 불러오기',
+    exportError: '백업을 생성하지 못했습니다. 다시 시도하세요.',
+    copyError: '자동 복사에 실패했습니다. 수동으로 복사해 주세요.',
+    copied: '복원 키를 복사했습니다.',
+    saved: '백업을 저장했습니다.',
+    download: '백업 다운로드를 시작했습니다.',
+    saveError: '백업을 저장하지 못했습니다. 다시 시도하세요.',
+    sizeError: '백업 파일이 12 MB를 초과합니다.',
+    versionError: '이 버전에서는 해당 백업 형식을 지원하지 않습니다.',
+    readError: '백업을 읽지 못했습니다. 키와 파일을 확인해 주세요.',
+    restoreError: '복원에 실패했습니다. 설정은 변경되지 않았습니다.',
+    close: '닫기'
+  },
   storageWriteFailed: '설정 저장 실패: 스토리지 쓰기가 적용되지 않았습니다',
   theme: '테마',
   language: '언어',
   regard: '정보',
   logout: '로그아웃',
   sections: {
+    'config-backup': '설정 백업',
     basic: '기본 설정',
     interface: '인터페이스 설정',
     appearance: '모양',
@@ -416,12 +456,22 @@ export default {
       '"오류" 스타일은 강한 깜빡임을 포함합니다. 광과민성 예방을 위해 다시 탭해 확인해 주세요'
   },
   lyricSettings: {
-    hideIntroOutroCredits: "처음과 끝의 크레딧 숨기기",
-    creditDescription: "곡 처음과 끝의 크레딧 행을 숨깁니다. 가사 원문과 공유 내보내기에는 영향을 주지 않습니다.",
-    creditKeywords: "크레딧 키워드",
-    creditKeywordsHelp: "한 줄에 하나씩 입력하세요. 중국어 간체·번체와 영문 대소문자는 구분하지 않습니다. 콜론 앞 필드 전체를 비교하며 정규식은 지원하지 않습니다. 목록을 비우면 필터링하지 않습니다.",
-    saveCreditKeywords: "키워드 저장",
-    restoreCreditKeywords: "기본 키워드 복원",
+    lyricTextDisplay: '가사 텍스트 표시',
+    punctuationMode: '문장 부호 처리',
+    punctuationModes: {
+      keep: '문장 부호 유지',
+      remove: '모든 문장 부호 제거',
+      space: '문장 부호를 공백으로 바꾸기'
+    },
+    removeParentheticals: '괄호 안 내용 제거',
+    hideIntroOutroCredits: '처음과 끝의 크레딧 숨기기',
+    creditDescription:
+      '곡 처음과 끝의 크레딧 행을 숨깁니다. 가사 원문과 공유 내보내기에는 영향을 주지 않습니다.',
+    creditKeywords: '크레딧 키워드',
+    creditKeywordsHelp:
+      '한 줄에 하나씩 입력하세요. 중국어 간체·번체와 영문 대소문자는 구분하지 않습니다. 콜론 앞 필드 전체를 비교하며 정규식은 지원하지 않습니다. 목록을 비우면 필터링하지 않습니다.',
+    saveCreditKeywords: '키워드 저장',
+    restoreCreditKeywords: '기본 키워드 복원',
 
     title: '레이아웃 설정',
     showCommentSection: '댓글 표시',
@@ -497,8 +547,12 @@ export default {
     hidePlayBar: '재생바 숨기기',
     hideMiniPlayBar: '미니 재생바 숨기기',
     alwaysShowPlayerControls: '재생 컨트롤 항상 표시',
+    landscapeAlwaysShowProgress: '가로 모드에서 진행률 표시줄 항상 표시',
+    landscapeAlwaysShowProgressDescription:
+      '가로 모드 자동 숨김 시 곡 정보만 접고 진행률 표시줄은 유지',
     autoClimaxAnalysis: '자동 하이라이트 분석',
-    autoClimaxAnalysisDescription: '수동/커뮤니티 표시가 없을 때 오디오에서 후렴 구간을 자동으로 찾습니다',
+    autoClimaxAnalysisDescription:
+      '수동/커뮤니티 표시가 없을 때 오디오에서 후렴 구간을 자동으로 찾습니다',
     showMiniPlayBar: '미니 재생바 표시',
     backgroundTheme: '배경 테마',
     themeOptions: {

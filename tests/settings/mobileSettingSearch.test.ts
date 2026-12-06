@@ -4,9 +4,10 @@ import { MOBILE_SETTING_SEARCH_DEFINITIONS } from '../../src/renderer/views/set/
 
 describe('mobile settings search registry', () => {
   it('indexes the Android status-bar lyrics setting', () => {
+    // 状态栏歌词开关在移动端播放器设置的歌词分组内
     expect(MOBILE_SETTING_SEARCH_DEFINITIONS).toContainEqual(
       expect.objectContaining({
-        tabId: 'playback',
+        tabId: 'lyrics',
         titleKey: 'settings.lyricSettings.statusBarLyrics'
       })
     );
@@ -22,7 +23,7 @@ describe('mobile settings search registry', () => {
         '状态栏歌词位置',
         '状态栏歌词字体',
         '状态栏歌词配色',
-        '状态栏歌词预览'
+        '状态栏歌词字号和字重'
       ])
     );
   });

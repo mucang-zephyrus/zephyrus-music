@@ -28,15 +28,48 @@ interface LyricSettings {
   highlightColor?: string;
 }
 
+/** 取色结果缓存：封面反复取色（列表重挂/起播取色），解析一次即可复用（LRU） */
+const colorCache = new Map<string, IColor>();
+const COLOR_CACHE_LIMIT = 300;
+
+function colorCacheGet(key: string): IColor | undefined {
+  const hit = colorCache.get(key);
+  if (hit) {
+    colorCache.delete(key);
+    colorCache.set(key, hit);
+  }
+  return hit;
+}
+
+function colorCacheSet(key: string, value: IColor): void {
+  colorCache.delete(key);
+  colorCache.set(key, value);
+  if (colorCache.size > COLOR_CACHE_LIMIT) {
+    const oldest = colorCache.keys().next();
+    if (!oldest.done) colorCache.delete(oldest.value);
+  }
+}
+
+/** 统一走缓存：返回副本，避免调用方改动污染缓存 */
+async function cachedColor(key: string, sample: () => Promise<IColor>): Promise<IColor> {
+  const cached = colorCacheGet(key);
+  if (cached) return { ...cached };
+  const result = await sample();
+  colorCacheSet(key, result);
+  return { ...result };
+}
+
 export const getImageLinearBackground = async (imageSrc: string): Promise<IColor> => {
   const url = coverSampleUrl(imageSrc);
   if (!url) return { backgroundColor: '', primaryColor: '' };
   try {
-    const primaryColor = await getImagePrimaryColor(url);
-    return {
-      backgroundColor: generateGradientBackground(primaryColor),
-      primaryColor
-    };
+    return await cachedColor(url, async () => {
+      const primaryColor = await getImagePrimaryColor(url);
+      return {
+        backgroundColor: generateGradientBackground(primaryColor),
+        primaryColor
+      };
+    });
   } catch (error) {
     console.error('error', error);
     return {
@@ -50,11 +83,13 @@ export const getImageBackground = async (img: HTMLImageElement): Promise<IColor>
   const src = img.currentSrc || img.src;
   if (coverSampleUrl(src) !== src) return getImageLinearBackground(src);
   try {
-    const primaryColor = await getImageColor(img);
-    return {
-      backgroundColor: generateGradientBackground(primaryColor),
-      primaryColor
-    };
+    return await cachedColor(src, async () => {
+      const primaryColor = await getImageColor(img);
+      return {
+        backgroundColor: generateGradientBackground(primaryColor),
+        primaryColor
+      };
+    });
   } catch (error) {
     console.error('error', error);
     return {
@@ -63,6 +98,17 @@ export const getImageBackground = async (img: HTMLImageElement): Promise<IColor>
     };
   }
 };
+
+/** 采样画布上限：均值色对分辨率不敏感，大封面原尺寸 getImageData 一次可达数十至上百毫秒 */
+const SAMPLE_MAX_SIDE = 64;
+
+/** 按 ≤64px 保持宽高比计算采样尺寸 */
+function sampleSize(width: number, height: number): { width: number; height: number } {
+  const w = Math.max(1, width || 1);
+  const h = Math.max(1, height || 1);
+  const scale = Math.min(1, SAMPLE_MAX_SIDE / Math.max(w, h));
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
 
 const getImageColor = (img: HTMLImageElement): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -73,8 +119,9 @@ const getImageColor = (img: HTMLImageElement): Promise<string> => {
       return;
     }
 
-    canvas.width = img.width;
-    canvas.height = img.height;
+    const size = sampleSize(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    canvas.width = size.width;
+    canvas.height = size.height;
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -113,8 +160,9 @@ const getImagePrimaryColor = (imageSrc: string): Promise<string> => {
           return;
         }
 
-        canvas.width = img.width;
-        canvas.height = img.height;
+        const size = sampleSize(img.naturalWidth, img.naturalHeight);
+        canvas.width = size.width;
+        canvas.height = size.height;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);

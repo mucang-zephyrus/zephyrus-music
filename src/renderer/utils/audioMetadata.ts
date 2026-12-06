@@ -1,8 +1,8 @@
 /**
  * 浏览器端音频元数据解析(无依赖)
  *
- * 支持:ID3v2.3/v2.4(mp3)、Vorbis Comment + METADATA_BLOCK_PICTURE
- * (flac / ogg / opus)、iTunes MP4 ilst(m4a / aac / mp4)。失败时降级为
+ * 支持:ID3v2.3/v2.4(mp3 / aac / wav)、Vorbis Comment + METADATA_BLOCK_PICTURE
+ * (flac / ogg / opus)、iTunes MP4 ilst(m4a / mp4)。失败时降级为
  * 「歌手 - 歌名」文件名拆分;时长用 <audio preload="metadata"> 探测。
  */
 
@@ -11,10 +11,20 @@ export interface AudioFileMetadata {
   artist: string;
   album: string;
   duration: number;
-  /** 封面 object URL(仅浏览器会话内有效) */
+  /** 可随元数据保存的封面 data URL */
   cover: string | null;
   /** 内嵌歌词(LRC 文本优先;无时间戳歌词原样存放) */
   lyrics: string | null;
+}
+
+function coverDataUrl(bytes: Uint8Array, mime: string): string {
+  // Multiples of three keep intermediate base64 chunks free of padding.
+  const chunkSize = 3 * 8192;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + chunkSize))));
+  }
+  return `data:${mime.startsWith('image/') ? mime : 'image/jpeg'};base64,${chunks.join('')}`;
 }
 
 function syncsafe(b: Uint8Array, o: number): number {
@@ -123,6 +133,12 @@ export async function parseAudioFileMetadata(file: File): Promise<AudioFileMetad
       head[3] === 0x53
     ) {
       await parseOggVorbis(file, meta);
+    } else if (
+      head.length >= 12 &&
+      String.fromCharCode(...head.subarray(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...head.subarray(8, 12)) === 'WAVE'
+    ) {
+      await parseWaveId3(file, meta);
     } else {
       await parseId3v2(file, meta);
     }
@@ -135,8 +151,25 @@ export async function parseAudioFileMetadata(file: File): Promise<AudioFileMetad
   return meta;
 }
 
+async function parseWaveId3(file: File, meta: AudioFileMetadata): Promise<void> {
+  // The ID3 chunk can be after the audio data. Walk chunk headers without reading the samples.
+  let offset = 12;
+  while (offset + 8 <= file.size) {
+    const chunk = await file.slice(offset, offset + 8).arrayBuffer();
+    const id = String.fromCharCode(...new Uint8Array(chunk, 0, 4)).toLowerCase();
+    const size = new DataView(chunk).getUint32(4, true);
+    const contentStart = offset + 8;
+    if (size > file.size - contentStart) return;
+    if (id === 'id3 ') {
+      await parseId3v2(file.slice(contentStart, contentStart + size), meta);
+      return;
+    }
+    offset = contentStart + size + (size % 2);
+  }
+}
+
 /** ID3v2.3/2.4(mp3):TIT2/TPE1/TALB/APIC */
-async function parseId3v2(file: File, meta: AudioFileMetadata): Promise<void> {
+async function parseId3v2(file: Blob, meta: AudioFileMetadata): Promise<void> {
   const buf = new Uint8Array(await file.slice(0, 10 * 1024 * 1024).arrayBuffer());
   if (buf.length > 10 && buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) {
     const ver = buf[3]; // 3 = ID3v2.3, 4 = ID3v2.4
@@ -175,9 +208,7 @@ async function parseId3v2(file: File, meta: AudioFileMetadata): Promise<void> {
           }
           const img = data.subarray(p);
           if (img.length > 128) {
-            meta.cover = URL.createObjectURL(
-              new Blob([img], { type: mime.startsWith('image/') ? mime : 'image/jpeg' })
-            );
+            meta.cover = coverDataUrl(img, mime);
           }
         }
         o += 10 + fsize;
@@ -214,8 +245,9 @@ function applyVorbisComments(bytes: Uint8Array, meta: AudioFileMetadata): void {
     } else if ((key === 'METADATA_BLOCK_PICTURE' || key === 'COVERART') && !meta.cover) {
       try {
         if (key === 'COVERART') {
-          meta.cover = URL.createObjectURL(
-            new Blob([Uint8Array.from(atob(value), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+          meta.cover = coverDataUrl(
+            Uint8Array.from(atob(value), (c) => c.charCodeAt(0)),
+            'image/jpeg'
           );
         } else {
           const bin = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -230,11 +262,7 @@ function applyVorbisComments(bytes: Uint8Array, meta: AudioFileMetadata): void {
           const picLen = dv.getUint32(q);
           q += 4;
           if (picLen > 0 && q + picLen <= bin.length) {
-            meta.cover = URL.createObjectURL(
-              new Blob([bin.subarray(q, q + picLen)], {
-                type: mime.startsWith('image/') ? mime : 'image/jpeg'
-              })
-            );
+            meta.cover = coverDataUrl(bin.subarray(q, q + picLen), mime);
           }
         }
       } catch {
@@ -264,27 +292,46 @@ async function parseFlacVorbis(file: File, meta: AudioFileMetadata): Promise<voi
   }
 }
 
-/** OGG:扫描 VORBIS_COMMENT 包(0x03 头),允许跨页取连续区域解析 */
+/** Vorbis and Opus store comments in the second packet, which can span multiple pages. */
 async function parseOggVorbis(file: File, meta: AudioFileMetadata): Promise<void> {
   const buf = new Uint8Array(await file.slice(0, 8 * 1024 * 1024).arrayBuffer());
-  const marker = [
-    0x03, 0x76, 0x6f, 0x72, 0x62, 0x69, 0x73, 0x43, 0x6f, 0x6d, 0x6d, 0x65, 0x6e, 0x74
-  ];
-  for (let i = 0; i + marker.length <= buf.length; i++) {
-    let hit = true;
-    for (let j = 0; j < marker.length; j++) {
-      if (buf[i + j] !== marker[j]) {
-        hit = false;
-        break;
+  const view = new DataView(buf.buffer);
+  const serial = view.getUint32(14, true);
+  let offset = 0;
+  let packetIndex = 0;
+  let commentLength = 0;
+  const commentParts: Uint8Array[] = [];
+
+  while (offset + 27 <= buf.length && view.getUint32(offset) === 0x4f676753) {
+    const segmentCount = buf[offset + 26];
+    const tableOffset = offset + 27;
+    let bodyOffset = tableOffset + segmentCount;
+    if (bodyOffset > buf.length) return;
+    const sameStream = view.getUint32(offset + 14, true) === serial;
+    for (let i = 0; i < segmentCount; i++) {
+      const size = buf[tableOffset + i];
+      if (bodyOffset + size > buf.length) return;
+      if (sameStream && packetIndex === 1) {
+        commentParts.push(buf.subarray(bodyOffset, bodyOffset + size));
+        commentLength += size;
+        if (size < 255) {
+          const packet = new Uint8Array(commentLength);
+          let cursor = 0;
+          for (const part of commentParts) {
+            packet.set(part, cursor);
+            cursor += part.length;
+          }
+          const signature = String.fromCharCode(...packet.subarray(0, 8));
+          if (signature === 'OpusTags') applyVorbisComments(packet.subarray(8), meta);
+          else if (signature.startsWith('\x03vorbis'))
+            applyVorbisComments(packet.subarray(7), meta);
+          return;
+        }
       }
+      if (sameStream && size < 255) packetIndex++;
+      bodyOffset += size;
     }
-    if (!hit) continue;
-    const body = buf.subarray(
-      i + marker.length,
-      Math.min(i + marker.length + 2 * 1024 * 1024, buf.length)
-    );
-    applyVorbisComments(body, meta);
-    return;
+    offset = bodyOffset;
   }
 }
 
@@ -341,7 +388,7 @@ export async function parseMp4Ilst(file: File, meta: AudioFileMetadata): Promise
             else if (mapped === 'covr' && !meta.cover && payload.length > 128) {
               const typeCode = view.getUint32(d + 8) & 0xffffff;
               const mime = typeCode === 14 ? 'image/png' : 'image/jpeg';
-              meta.cover = URL.createObjectURL(new Blob([payload], { type: mime }));
+              meta.cover = coverDataUrl(payload, mime);
             }
           }
           d += dSize;

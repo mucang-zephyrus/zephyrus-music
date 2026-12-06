@@ -5,7 +5,11 @@ import type { ILyricText, IWordData } from '@/types/music';
 
 const MIN_LINE_DURATION = 1000;
 
-export type IndexedAmllLyricLine = LyricLine & { __zephyrusSourceIndex: number; __zephyrusOriginalIndex?: number };
+export type IndexedAmllLyricLine = LyricLine & {
+  __zephyrusSourceIndex: number;
+  __zephyrusOriginalIndex?: number;
+  __zephyrusInferredEnd?: boolean;
+};
 
 export const MOBILE_AMLL_OPTIMIZE_OPTIONS = Object.freeze({
   normalizeSpaces: false,
@@ -42,7 +46,7 @@ function providerWords(line: ILyricText, startTime: number, endTime: number): Ly
   });
 }
 
-export function providerLyricsToAmll(lines: readonly ILyricText[]): LyricLine[] {
+export function providerLyricsToAmll(lines: readonly ILyricText[]): IndexedAmllLyricLine[] {
   return lines
     .map((line, index) => {
       const nextStart = finiteMs(lines[index + 1]?.startTime, -1);
@@ -50,20 +54,34 @@ export function providerLyricsToAmll(lines: readonly ILyricText[]): LyricLine[] 
       const duration = finiteMs(line.duration);
       const inferredEnd =
         nextStart > startTime ? nextStart : startTime + Math.max(duration, MIN_LINE_DURATION);
-      const endTime = ensureEnd(startTime, inferredEnd);
+      const reliableEnd = finiteMs(line.reliableEndTime);
+      const words = providerWords(
+        line,
+        startTime,
+        ensureEnd(startTime, reliableEnd || inferredEnd)
+      );
+      const lastWordEnd = line.words?.length ? Math.max(...words.map((word) => word.endTime)) : 0;
+      const hasReliableEnd = reliableEnd > startTime || lastWordEnd > startTime;
+      const endTime = ensureEnd(
+        startTime,
+        hasReliableEnd ? Math.max(reliableEnd, lastWordEnd) : inferredEnd
+      );
 
       return {
-        words: providerWords(line, startTime, endTime),
+        words,
         translatedLyric: line.trText || '',
         romanLyric: line.romaText || '',
         startTime,
         endTime,
         isBG: Boolean(line.isBG),
-        isDuet: false,
-        __zephyrusOriginalIndex: index
-      } satisfies LyricLine & { __zephyrusOriginalIndex: number };
+        isDuet: Boolean(line.isDuet),
+        __zephyrusOriginalIndex: index,
+        __zephyrusInferredEnd: !hasReliableEnd
+      } satisfies Omit<IndexedAmllLyricLine, '__zephyrusSourceIndex'>;
     })
-    .filter((line, index) => lines[index].creditHidden || line.words.some((word) => word.word.trim()))
+    .filter(
+      (line, index) => lines[index].creditHidden || line.words.some((word) => word.word.trim())
+    )
     .map((line, index) => ({ ...line, __zephyrusSourceIndex: index }));
 }
 
@@ -103,8 +121,8 @@ function ttmlLineToAmll(
   };
 }
 
-export function ttmlLyricsToAmll(lyric: TtmlLyric): LyricLine[] {
-  const result: LyricLine[] = [];
+export function ttmlLyricsToAmll(lyric: TtmlLyric): IndexedAmllLyricLine[] {
+  const result: IndexedAmllLyricLine[] = [];
   let sourceIndex = 0;
 
   for (const line of lyric.lines) {

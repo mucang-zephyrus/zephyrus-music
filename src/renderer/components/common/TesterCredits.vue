@@ -55,7 +55,8 @@ function hideImage(event: Event) {
   align-items: center;
   gap: 9px;
   font-size: 13px;
-  color: var(--floating-muted);
+  color: var(--tester-credit-secondary, var(--floating-muted));
+  transition: color var(--tester-credit-color-duration, 0ms) ease;
   border-radius: 999px;
   width: fit-content;
 }
@@ -65,7 +66,11 @@ function hideImage(event: Event) {
 }
 .avatar-stack .avatar {
   margin-left: -7px;
-  border: 2px solid var(--floating-surface);
+  border: 2px solid var(--tester-credit-surface, var(--floating-surface));
+  transition:
+    background-color var(--tester-credit-color-duration, 0ms) ease,
+    color var(--tester-credit-color-duration, 0ms) ease,
+    border-color var(--tester-credit-color-duration, 0ms) ease;
 }
 .avatar {
   position: relative;
@@ -76,8 +81,11 @@ function hideImage(event: Event) {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--floating-inset);
-  color: var(--floating-text);
+  background-color: var(--tester-credit-avatar, var(--floating-inset));
+  color: var(--tester-credit-text, var(--floating-text));
+  transition:
+    background-color var(--tester-credit-color-duration, 0ms) ease,
+    color var(--tester-credit-color-duration, 0ms) ease;
   font-weight: 650;
   font-size: 11px;
 }
@@ -102,8 +110,11 @@ function hideImage(event: Event) {
   max-width: 100%;
   padding: 5px 14px 5px 5px;
   border-radius: 999px;
-  background: var(--floating-control);
+  background-color: var(--tester-credit-chip, var(--floating-control));
   overflow-wrap: anywhere;
-  color: var(--floating-text);
+  color: var(--tester-credit-text, var(--floating-text));
+  transition:
+    background-color var(--tester-credit-color-duration, 0ms) ease,
+    color var(--tester-credit-color-duration, 0ms) ease;
 }
 </style>

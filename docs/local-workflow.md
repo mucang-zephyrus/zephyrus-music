@@ -26,6 +26,13 @@ npm run ci:local -- --install
 
 `--install` 执行 `npm ci`，适合新环境或依赖变动后使用；默认复用本地依赖。`ci:local` 执行歌词测试、工作流回归测试与原 workflow 的完整构建，任一步失败即退出。项目现有 typecheck 存在基线错误，未把它包装成通过。
 
+## 分支与发布文档
+
+- 日常改动在本地 `test` 分支开发，在该分支构建测试 Web 和 APK。不要将 `test` 推送到 GitHub；发布测试产物不需要远端测试分支。`main` 用于正式 Web 和 APK。
+- 测试发布说明、测试记录等专用文档放在 `docs/test/`，与功能改动分开提交。测试公告按版本读取 `docs/test/releases/vX.Y.Z-testN.md`；缺少对应文件时不显示该公告。
+- 晋级时，在 `main` 选入已验证的功能提交（例如 `git cherry-pick`），不要整分支合并 `test`。核对差异中没有 `docs/test/`，并移除正式分支上旧路径中的测试专用说明（例如 `docs/releases/v1.4.3-test2.md`）。保留 `用户协议.md`、许可证、正式发布说明和用户手册；不按文件扩展名排除。
+- 正式版在 `main` 重新构建，不把测试站的产物直接部署到正式站。`main` 上的正式修复可同步回 `test`。
+
 ## Web
 
 正式大版本发布到 `/zephyrus/web/`。小更新用 `X.Y.Z-testN` 编号，发布到 `/zephyrus/webtest/`。
@@ -46,11 +53,11 @@ npm run workflow -- web --deploy
 需要同步发测试 APK 时：
 
 ```bash
-npm run release:android -- --test-version 1.4.3-test2 --version-code 18
+npm run release:android -- --test-version 1.4.3-test2 --version-code 18 --notes docs/test/releases/v1.4.3-test2.md
 npm run workflow -- webtest dist/releases/1.4.3-test2-18
 ```
 
-第一条用指定版本构建 Web 和正式签名 APK。第二条把这次生成的两份产物发到测试站。部署前保留对应的 `src/renderer/dist/`，下一次 Web 构建会覆盖它。每个测试版首次打开时会显示版本提示，包括 Bug 反馈入口。
+这里的版本号和 `versionCode` 只用于说明命令，发布时请换成待发布的版本和更高的 `versionCode`。第一条用指定版本构建 Web 和正式签名 APK。第二条把这次生成的两份产物发到测试站。部署前保留对应的 `src/renderer/dist/`，下一次 Web 构建会覆盖它。每个测试版首次打开时会显示版本提示，包括 Bug 反馈入口。
 
 界面打磨、文案调整和小修复沿用当前测试版本号。重大 Bug 修复、明显的界面更新或功能更新才递增后缀，例如 `1.4.3-test2`。Android `versionCode` 每次都要高于已发布的正式包和测试包，即使测试版本号相同。APK 文件名包含 `versionCode`，例如 `zephyrus-player-v1.4.3-test1-14.apk`。测试站可直接访问和下载 APK。正式包查询正式清单，Android 测试包查询 `/zephyrus/webtest/latest.json`。
 

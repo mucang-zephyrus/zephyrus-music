@@ -38,7 +38,9 @@
         @touchstart="onSwipeCloseTouchStart"
         @touchend="onSwipeCloseTouchEnd"
       >
+        <section-video-background @visibility="videoVisible = $event" />
         <smoke-background
+          :class="{ 'fluid-over-video': videoVisible }"
           :color="smokeColor"
           :density="smokeDensity"
           :chaos="smokeChaos"
@@ -108,9 +110,10 @@
           color="var(--player-style-lyric-color)"
         />
         <div
-          v-show="showFullLyrics || lyricsSwipePreview || risePreviewing"
+          v-show="backdropProgress > 0"
           class="lyrics-mask"
-          :style="riseMaskStyle || lyricsBackdropStyle"
+          :style="{ '--immersive-backdrop-progress': backdropProgress }"
+          :class="{ 'backdrop-interactive': showFullLyrics }"
           @click="closeImmersive()"
         ></div>
         <mobile-comments-overlay :gesture="commentsSwipe" />
@@ -187,6 +190,7 @@
         <mobile-controls-area
           :visible="controlsVisible"
           :is-fullscreen="showFullLyrics"
+          :lyrics-progress="lyricsProgress"
           @close="closeImmersive"
           @showPlaylist="openPlaylist"
           @show-settings="showPlayerSettings = true"
@@ -216,6 +220,7 @@ import StaggeredClimaxLyrics from '@/components/lyric/StaggeredClimaxLyrics.vue'
 import TtmlWordEffectLayer from '@/components/lyric/TtmlWordEffectLayer.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import {
@@ -241,6 +246,7 @@ import { ensureFontLoaded } from '@/utils/fontLoader';
 const props = defineProps({ modelValue: { type: Boolean, default: false } });
 const emit = defineEmits(['update:modelValue']);
 const playerStore = usePlayerStore();
+const videoVisible = ref(false);
 const styleEngine = useStyleEngineStore();
 const { controlsVisible, handleTapToggle, showControls } = useTapToggle({
   onDoubleClick: () => openLyricsAnimated()
@@ -251,7 +257,7 @@ const {
   style: lyricsSwipeStyle,
   overlayStyle: lyricsOverlayStyle,
   underlayStyle: lyricsUnderlayStyle,
-  backdropStyle: lyricsBackdropStyle,
+  openProgress: lyricsSwipeOpenProgress,
   previewing: lyricsSwipePreview,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
@@ -278,13 +284,15 @@ const {
   risePreviewing,
   immersiveProgress,
   riseOverlayStyle,
-  riseMaskStyle,
+  backdropProgress,
+  lyricsProgress,
   closeImmersive,
   resetOnGestureClose
 } = useStyleImmersiveLyrics({
   showFullLyrics,
   closeAnimated: closeLyricsAnimated,
-  swipePreviewing: () => lyricsSwipePreview.value
+  swipePreviewing: () => lyricsSwipePreview.value,
+  swipeOpenProgress: () => lyricsSwipeOpenProgress.value
 });
 const immersiveHeaderCollapse = useStyleImmersiveHeaderCollapse(closeImmersive);
 const immersiveHeaderDragStyle = computed(() =>
@@ -442,6 +450,9 @@ function openPlaylist() {
   overflow: hidden;
   background: var(--smoke-bg-color, #111);
   color: #fff;
+}
+.smoke-background.fluid-over-video {
+  opacity: 0.45;
 }
 .smoke-vignette {
   position: absolute;

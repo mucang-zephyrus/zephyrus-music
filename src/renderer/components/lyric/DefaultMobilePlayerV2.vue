@@ -18,7 +18,9 @@
       :style="{
         ...surfaceStyle,
         ...lyricsSwipeStyle,
-        '--immersive-blur-progress': immersiveProgress
+        '--immersive-blur-progress': backgroundBlurProgress,
+        '--immersive-preset-filter':
+          backgroundBlurProgress > 0 ? 'blur(var(--immersive-blur))' : 'none'
       }"
       @click="handleTapToggle"
       @pointerdown.capture="onRootPointerDown($event)"
@@ -39,10 +41,17 @@
       @touchstart="onTouchStart"
       @touchend="onTouchEnd"
     >
+      <section-video-background v-if="!embedded" @visibility="videoVisible = $event" />
+
       <!-- 背景预设层(none/aurora/fluid,颜色从封面主色派生)。
            WebGL 上下文与 shader 编译成本高,首次弹簧收敛到 open 后才挂载,
            形变期显示静态背景色;embedded 为引导页小窗预览,始终直接挂载 -->
-      <div v-if="backgroundLayerActive" class="background-preset-layer" aria-hidden="true">
+      <div
+        v-if="backgroundLayerActive"
+        class="background-preset-layer"
+        :class="{ 'fluid-over-video': backgroundPreset === 'fluid' && videoVisible }"
+        aria-hidden="true"
+      >
         <aurora
           v-if="backgroundPreset === 'aurora'"
           :color-stops="auroraColorStops"
@@ -198,7 +207,13 @@
               @interact="playerTransition.showControls()"
               @generate-poster="handleGeneratePoster"
             />
-            <button v-else type="button" class="empty-lyrics" @click.stop="toggleLyricsExpanded">
+            <button
+              v-else
+              type="button"
+              class="empty-lyrics"
+              data-allow-lyrics-swipe
+              @click.stop="toggleLyricsExpanded"
+            >
               {{ t('player.lrc.noLrc') }}
             </button>
           </template>
@@ -295,6 +310,7 @@ import LyricImmersiveHeader from '@/components/lyric/LyricImmersiveHeader.vue';
 import CoverPreviewModal from '@/components/player/CoverPreviewModal.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import { useCoverPreviewGesture } from '@/composables/useCoverPreviewGesture';
@@ -334,6 +350,7 @@ import {
   parseRepresentativeCssColor,
   playerInkVariables
 } from '@/utils/playerInk';
+import { qqArtistPath } from '@/utils/qqDetailRoute';
 
 import DefaultPlayerArtwork from './DefaultPlayerArtwork.vue';
 import LiquidEther from './LiquidEther.vue';
@@ -389,6 +406,7 @@ const artworkRadius = computed(() => {
   return Number.isFinite(value) ? Math.min(50, Math.max(0, value)) : 5;
 });
 const vinylDisc = computed(() => styleCustom.value.vinylDisc === true);
+const videoVisible = ref(false);
 const backgroundPreset = computed(() => {
   // 背景引擎崩溃保险丝：降级期间强制实色（none），安全点重试由 backgroundHealth 控制
   if (backgroundHealth.degraded) return 'none';
@@ -544,7 +562,7 @@ const {
   underlayStyle: lyricsUnderlayStyle,
   previewing: lyricsSwipePreview,
   phase: lyricsSwipePhase,
-  progress: lyricsSwipeProgress,
+  openProgress: immersiveProgress,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
   onPointerUp: onLyricsSwipePointerUp,
@@ -581,14 +599,9 @@ function onRootPointerDown(event: PointerEvent) {
 
 // 顶栏/克隆/按钮迁移共用的过渡进度：预览期跟手，落定后 1/0
 const immersive = useImmersiveLyrics();
-const immersiveProgress = computed(() => {
-  if (!lyricsSwipePreview.value || !lyricsSwipePhase.value) {
-    return lyricsExpanded.value ? 1 : 0;
-  }
-  const raw = lyricsSwipeProgress.value;
-  const mapped = lyricsSwipePhase.value === 'opening' ? raw : 1 - raw;
-  return Math.max(0, Math.min(1, mapped));
-});
+const backgroundBlurProgress = computed(() =>
+  Math.max(immersiveProgress.value, props.embedded ? 0 : playerTransition.sheetProgress.value)
+);
 watchEffect(() => {
   immersive.progress.value = immersiveProgress.value;
 });
@@ -965,8 +978,8 @@ function handleArtistClick(artist: { id: number | string; name?: string }) {
   if (id === undefined || id === null || id === '') return;
   const platform = (playMusic.value as { platform?: string } | undefined)?.platform;
   closePlayer();
-  if (platform && platform !== 'netease' && typeof id === 'string' && !/^\d+$/.test(id)) {
-    navigate(`/artist/detail/${id}?platform=qq&name=${encodeURIComponent(artist.name || '')}`);
+  if (platform === 'qq') {
+    navigate(qqArtistPath(id, artist.name));
     return;
   }
   navigateToArtist(Number(id), { name: artist.name || '' });
@@ -1069,6 +1082,7 @@ onBeforeUnmount(() => {
   font-family: var(--player-style-font-family, inherit);
   isolation: isolate;
   contain: strict;
+  --immersive-blur: calc(12px * var(--immersive-blur-progress, 0));
 }
 
 .default-player-v2::before {
@@ -1076,7 +1090,7 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: -1;
   background: var(--player-style-background, transparent);
-  filter: blur(var(--player-style-background-blur, 0))
+  filter: blur(calc(var(--player-style-background-blur, 0px) + var(--immersive-blur)))
     brightness(var(--player-style-background-brightness, 1));
   content: '';
   pointer-events: none;
@@ -1087,18 +1101,7 @@ onBeforeUnmount(() => {
   z-index: 0;
   inset: 0;
   pointer-events: none;
-  opacity: var(--immersive-blur-progress, 0);
-  -webkit-backdrop-filter: blur(calc(12px * var(--immersive-blur-progress, 0)));
-  backdrop-filter: blur(calc(12px * var(--immersive-blur-progress, 0)));
-  background: rgb(0 0 0 / 0.24);
-  transition:
-    opacity 0.28s ease,
-    backdrop-filter 0.28s ease;
-}
-@media (prefers-reduced-motion: reduce) {
-  .immersive-background-veil {
-    transition: none;
-  }
+  background: rgb(0 0 0 / calc(0.24 * var(--immersive-blur-progress, 0)));
 }
 
 .default-player-v2.player-transitioning::before {
@@ -1199,6 +1202,12 @@ onBeforeUnmount(() => {
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
+  filter: var(--immersive-preset-filter, none);
+}
+
+.background-preset-layer.fluid-over-video {
+  z-index: 0;
+  opacity: 0.45;
 }
 
 .background-preset-layer > * {

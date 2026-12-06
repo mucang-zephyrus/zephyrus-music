@@ -186,7 +186,6 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import type { LyricSwipeGestureApi } from '@/composables/useLyricSwipeGesture';
-import { readPageSwipeDirection } from '@/composables/useLyricSwipeGesture';
 import { useMobilePlayerTransition } from '@/composables/useMobilePlayerTransition';
 import { playMusic } from '@/hooks/MusicHook';
 import { registerMobileBackLayer } from '@/services/mobileBackStack';
@@ -215,19 +214,9 @@ const playerTransition = useMobilePlayerTransition();
 
 const { width: viewportWidth, height: viewportHeight } = useWindowSize();
 
-// ── 配置感知：showCommentSection 开关与评论页方位 ──
-const featureOn = ref(false);
-const side = ref<'left' | 'right'>('left');
-const refreshConfig = () => {
-  featureOn.value = readPageSwipeDirection('comments') !== 'none';
-  side.value = readPageSwipeDirection('comments') === 'right' ? 'right' : 'left';
-};
-
-const isOpen = computed(() => featureOn.value && playerStore.fullCommentsVisible);
-// 手势预览/落位期间保持挂载，避免收尾瞬间闪断
-const overlayMounted = computed(
-  () => featureOn.value && (isOpen.value || props.gesture.previewing.value)
-);
+// Swipe settings control gesture discovery. The bottom-bar button can always open comments.
+const isOpen = computed(() => playerStore.fullCommentsVisible);
+const overlayMounted = computed(() => isOpen.value || props.gesture.previewing.value);
 
 // 进出场 transform 直接复用手势实例的 overlayStyle（跟手 + 弹簧落位）
 const overlayTransformStyle = computed(() => props.gesture.overlayStyle.value as CSSProperties);
@@ -410,8 +399,6 @@ watch(
 // ── Android 返回栈：评论页优先于播放器兜底层(500)，让位于歌词层(510) ──
 let unregisterBackLayer: (() => void) | null = null;
 onMounted(() => {
-  refreshConfig();
-  window.addEventListener('music-full-config-updated', refreshConfig);
   window.visualViewport?.addEventListener('resize', updateKeyboardOverlap);
   window.visualViewport?.addEventListener('scroll', updateKeyboardOverlap);
   observer = new IntersectionObserver(
@@ -422,7 +409,7 @@ onMounted(() => {
   );
   unregisterBackLayer = registerMobileBackLayer({
     id: 'player-comments-page',
-    priority: 505,
+    priority: 515,
     isActive: () => isOpen.value,
     onBack: () => {
       props.gesture.animateClose();
@@ -431,7 +418,6 @@ onMounted(() => {
   });
 });
 onBeforeUnmount(() => {
-  window.removeEventListener('music-full-config-updated', refreshConfig);
   window.visualViewport?.removeEventListener('resize', updateKeyboardOverlap);
   window.visualViewport?.removeEventListener('scroll', updateKeyboardOverlap);
   observer?.disconnect();

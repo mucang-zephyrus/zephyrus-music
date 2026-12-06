@@ -49,11 +49,10 @@
           <!-- 基础设置 -->
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.hideCover') }}</span>
-            <input
-              type="checkbox"
-              :checked="config.hideCover"
-              @change="config.hideCover = ($event.target as HTMLInputElement).checked"
-              class="toggle-switch"
+            <settings-capsule
+              :model-value="config.hideCover === true"
+              @update:model-value="config.hideCover = $event"
+              :aria-label="t('settings.lyricSettings.hideCover')"
             />
           </div>
           <div class="setting-item alignment-setting">
@@ -91,31 +90,34 @@
           </div>
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.showTranslation') }}</span>
-            <input
-              type="checkbox"
-              :checked="config.showTranslation"
-              @change="config.showTranslation = ($event.target as HTMLInputElement).checked"
-              class="toggle-switch"
+            <settings-capsule
+              :model-value="config.showTranslation === true"
+              @update:model-value="config.showTranslation = $event"
+              :aria-label="t('settings.lyricSettings.showTranslation')"
             />
           </div>
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.hideLyrics') }}</span>
-            <input
-              type="checkbox"
-              :checked="config.hideLyrics"
-              @change="config.hideLyrics = ($event.target as HTMLInputElement).checked"
-              class="toggle-switch"
+            <settings-capsule
+              :model-value="config.hideLyrics === true"
+              @update:model-value="config.hideLyrics = $event"
+              :aria-label="t('settings.lyricSettings.hideLyrics')"
             />
           </div>
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.alwaysShowPlayerControls') }}</span>
-            <input
-              type="checkbox"
-              :checked="config.alwaysShowPlayerControls"
-              @change="
-                config.alwaysShowPlayerControls = ($event.target as HTMLInputElement).checked
-              "
-              class="toggle-switch"
+            <settings-capsule
+              :model-value="config.alwaysShowPlayerControls === true"
+              @update:model-value="config.alwaysShowPlayerControls = $event"
+              :aria-label="t('settings.lyricSettings.alwaysShowPlayerControls')"
+            />
+          </div>
+          <div class="setting-item">
+            <span>{{ t('settings.lyricSettings.landscapeAlwaysShowProgress') }}</span>
+            <settings-capsule
+              :model-value="config.landscapeAlwaysShowProgress === true"
+              @update:model-value="config.landscapeAlwaysShowProgress = $event"
+              :aria-label="t('settings.lyricSettings.landscapeAlwaysShowProgress')"
             />
           </div>
 
@@ -124,11 +126,10 @@
           <!-- 界面设置 -->
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.showMiniPlayBar') }}</span>
-            <input
-              type="checkbox"
-              :checked="showMiniPlayBar"
-              @change="showMiniPlayBar = ($event.target as HTMLInputElement).checked"
-              class="toggle-switch"
+            <settings-capsule
+              :model-value="showMiniPlayBar === true"
+              @update:model-value="showMiniPlayBar = $event"
+              :aria-label="t('settings.lyricSettings.showMiniPlayBar')"
             />
           </div>
           <div class="slider-group">
@@ -222,7 +223,11 @@
           <!-- 背景设置 -->
           <div class="setting-item">
             <span>{{ t('settings.lyricSettings.background.useCustomBackground') }}</span>
-            <input type="checkbox" v-model="config.useCustomBackground" class="toggle-switch" />
+            <settings-capsule
+              :model-value="config.useCustomBackground === true"
+              @update:model-value="config.useCustomBackground = $event"
+              :aria-label="t('settings.lyricSettings.background.useCustomBackground')"
+            />
           </div>
 
           <div v-if="!config.useCustomBackground" class="radio-group">
@@ -472,6 +477,7 @@ import { useI18n } from 'vue-i18n';
 import AppColorPicker from '@/components/common/AppColorPicker.vue';
 import AppSelect from '@/components/common/AppSelect.vue';
 import LyricCreditSettings from '@/components/lyric/LyricCreditSettings.vue';
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { isFeatureEnabled } from '@/features/store';
 import { useCoverColor } from '@/hooks/useCoverColor';
 import { getAllStyles, getStyle } from '@/playerStyles';
@@ -537,7 +543,6 @@ const showMiniPlayBar = computed({
   }
 });
 
-
 const showFontDropdown = ref(false);
 const fontDropdownRef = ref<HTMLElement | null>(null);
 
@@ -554,7 +559,7 @@ onMounted(async () => {
 const playerStyles = computed(() => {
   return getAllStyles()
     .filter((s) => {
-      if (s.key === 'default' || s.key === 'impact') return true;
+      if (['default', 'impact', 'flashLyrics'].includes(s.key)) return true;
       if (s.key === 'stage') return isFeatureEnabled('stage-style');
       if (s.key === 'starChart') return isFeatureEnabled('star-chart-style');
       if (s.key === 'wordCloud') return isFeatureEnabled('wordCloud-style');
@@ -771,38 +776,6 @@ defineExpose({
   color: var(--d-text-primary, #f8f9fa);
 }
 
-/* 切换开关 */
-.toggle-switch {
-  appearance: none;
-  width: 44px;
-  height: 24px;
-  background: var(--d-surface-active, rgba(255, 255, 255, 0.1));
-  border-radius: 12px;
-  position: relative;
-  cursor: pointer;
-  transition: var(--d-transition-colors);
-}
-
-.toggle-switch::before {
-  content: '';
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  background: white;
-  border-radius: 50%;
-  left: 2px;
-  top: 2px;
-  transition: all 0.3s;
-}
-
-.toggle-switch:checked {
-  background: var(--accent-color, #888);
-}
-
-.toggle-switch:checked::before {
-  left: 22px;
-}
-
 /* 样式选择卡片 */
 .style-grid {
   display: grid;
@@ -948,6 +921,11 @@ defineExpose({
   position: relative;
   overflow: hidden;
 }
+.preview-flashLyrics {
+  background: #282727 url('@/assets/flash-lyrics/rock.webp') center / cover;
+  color: #f1e7e3;
+}
+
 .preview-impact {
   background: linear-gradient(137deg, #637e9c, #101925 42%, #080c15 62%, #416484);
   box-shadow: inset 0 0 0 1px #bccde1;

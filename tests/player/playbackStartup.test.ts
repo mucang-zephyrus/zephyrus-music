@@ -16,6 +16,8 @@ vi.mock('naive-ui', () => ({
 vi.mock('@/api/music', () => ({ getParsingMusicUrl: vi.fn() }));
 vi.mock('@/hooks/useLocalMusic', () => ({
   isLocalSong: () => false,
+  // 起播链新增的本地歌曲回填：测试环境原样透传
+  hydrateLocalSong: async (song: unknown) => song,
   useLocalMusic: () => ({ loadLocalLyrics: mocks.lyric })
 }));
 vi.mock('@/hooks/usePlayerHooks', () => ({

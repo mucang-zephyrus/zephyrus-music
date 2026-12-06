@@ -1,106 +1,123 @@
 <template>
   <Teleport to="body">
     <Transition name="update-modal">
-      <div v-if="showModal" class="update-backdrop">
+      <div v-if="cardVisible" class="update-backdrop" @click.self="handleBackdropDismiss">
         <section
-          class="update-sheet"
+          class="update-card"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="update-title"
+          aria-labelledby="update-card-title"
         >
-          <div class="px-6 pt-6 pb-5">
-            <div class="flex items-center gap-4">
-              <div
-                class="w-20 h-20 rounded-2xl overflow-hidden shadow-lg flex-shrink-0 ring-2 ring-[var(--accent-color)]/20"
-              >
-                <img
-                  src="@/assets/icon_512.png"
-                  alt="App Icon"
-                  class="w-full h-full object-cover"
-                />
-              </div>
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 mb-2">
-                  <span class="update-version-pill">
-                    {{ t('comp.update.title') }}
-                  </span>
+          <!-- 与「游离」同源的 Mesh drift 背景 + 压暗层保证可读性 -->
+          <shader-mesh-drift class="card-shader" />
+          <div class="card-shade" aria-hidden="true" />
+          <header class="card-brand stag" style="--stag-delay: 0ms">Zephyrus</header>
+
+          <!-- 阶段一：居中标题 -->
+          <div v-if="stage === 'splash'" class="card-splash">
+            <p class="splash-kicker stag" style="--stag-delay: 140ms">
+              {{
+                scenario === 'welcome' ? t('comp.update.welcomeTitle') : t('comp.update.brandNew')
+              }}
+            </p>
+            <p class="splash-version stag" style="--stag-delay: 300ms">v{{ displayedVersion }}</p>
+          </div>
+
+          <!-- 阶段二：更新点列表 -->
+          <div v-else class="card-body">
+            <div id="update-card-title" class="body-head stag" style="--stag-delay: 80ms">
+              <p class="head-kicker">
+                {{ scenario === 'welcome' ? t('comp.update.whatsNew') : t('comp.update.brandNew') }}
+              </p>
+              <p class="head-version">v{{ displayedVersion }}</p>
+            </div>
+            <div class="card-divider head-divider stag" style="--stag-delay: 180ms" />
+
+            <div v-if="!showTesters" class="card-list">
+              <template v-if="changelogItems.length">
+                <div
+                  v-for="(item, index) in changelogItems"
+                  :key="item.title + index"
+                  class="changelog-item stag"
+                  :style="{ '--stag-delay': `${260 + index * 110}ms` }"
+                >
+                  <span class="item-icon"><i :class="item.icon" /></span>
+                  <div class="item-copy">
+                    <p class="item-title">{{ item.title }}</p>
+                    <p v-if="item.desc" class="item-desc">{{ item.desc }}</p>
+                  </div>
                 </div>
-                <h2 id="update-title" class="text-2xl font-bold update-sheet-title truncate">
-                  v{{ latestVersion }}
-                </h2>
-                <p class="text-sm update-sheet-subtitle mt-1">
-                  {{ t('comp.update.currentVersion') }}: v{{ currentVersion }}
-                </p>
+              </template>
+              <!-- 发布说明无结构化条目时退回整段说明 -->
+              <div
+                v-else
+                class="changelog-fallback stag"
+                style="--stag-delay: 260ms"
+                v-html="parsedReleaseNotes"
+              />
+              <button
+                v-if="testers.length"
+                type="button"
+                class="testers-link stag"
+                style="--stag-delay: 560ms"
+                @click="showTesters = true"
+              >
+                {{ t('comp.update.viewTesters') }}
+              </button>
+            </div>
+            <div v-else class="card-list testers-view stag" style="--stag-delay: 60ms">
+              <tester-credits :testers="testers" :expanded="true" />
+              <button type="button" class="testers-back" @click="showTesters = false">
+                返回更新公告
+              </button>
+            </div>
+
+            <div class="card-divider footer-divider stag" style="--stag-delay: 660ms" />
+            <div class="card-footer stag" style="--stag-delay: 760ms">
+              <div v-if="downloadState === 'downloading'" class="download-block">
+                <div class="download-meta">
+                  <span>{{ t('comp.update.downloading') }}</span>
+                  <span>{{ downloadProgressText }}</span>
+                </div>
+                <div class="download-track">
+                  <div
+                    class="download-fill"
+                    :style="{ width: `${Math.round(downloadProgress * 100)}%` }"
+                  />
+                </div>
+                <p v-if="downloadSpeedText" class="download-speed">{{ downloadSpeedText }}</p>
+              </div>
+              <p v-else-if="downloadState === 'error'" class="download-error">
+                {{ t('comp.update.downloadFailed') }}：{{ downloadError }}
+              </p>
+              <div class="footer-buttons">
+                <button
+                  v-if="scenario === 'update'"
+                  type="button"
+                  class="btn-ghost"
+                  :disabled="downloadState === 'downloading'"
+                  @click="handleLater"
+                >
+                  {{ t('comp.update.noThanks') }}
+                </button>
+                <button
+                  v-if="scenario === 'welcome'"
+                  type="button"
+                  class="btn-pill"
+                  @click="finishWelcome"
+                >
+                  {{ t('comp.update.done') }}
+                </button>
+                <button v-else type="button" class="btn-pill" @click="handlePrimaryAction">
+                  <i
+                    :class="
+                      downloadState === 'ready' ? 'ri-check-double-line' : 'ri-download-2-line'
+                    "
+                  />
+                  {{ primaryLabel }}
+                </button>
               </div>
             </div>
-          </div>
-
-          <div class="mx-6 mb-3 update-testers" v-if="testers.length">
-            <tester-credits
-              :testers="testers"
-              :expanded="showTesters"
-              @expand="showTesters = true"
-            />
-            <button
-              v-if="showTesters"
-              type="button"
-              class="credits-back"
-              @click="showTesters = false"
-            >
-              返回更新公告
-            </button>
-          </div>
-          <div v-if="!showTesters" class="mx-6 mb-5 overflow-y-auto rounded-2xl update-sheet-notes">
-            <div
-              class="p-5 text-sm leading-relaxed update-sheet-notes-text"
-              v-html="parsedReleaseNotes"
-            ></div>
-          </div>
-
-          <!-- 下载进度 -->
-          <div v-if="downloadState === 'downloading'" class="px-6 pb-4">
-            <div class="flex justify-between text-xs update-sheet-subtitle mb-2">
-              <span>{{ t('comp.update.downloading') }}</span>
-              <span>{{ downloadProgressText }}</span>
-            </div>
-            <div class="h-2 rounded-full update-sheet-track overflow-hidden">
-              <div
-                class="h-full rounded-full transition-all duration-200 update-progress-fill"
-                :style="{ width: `${Math.round(downloadProgress * 100)}%` }"
-              ></div>
-            </div>
-            <p class="mt-1.5 text-xs update-sheet-subtitle">{{ downloadSpeedText }}</p>
-          </div>
-          <p v-else-if="downloadState === 'error'" class="px-6 pb-4 text-xs text-red-500">
-            {{ t('comp.update.downloadFailed') }}：{{ downloadError }}
-          </p>
-
-          <div class="px-6 pb-6 flex gap-3">
-            <button
-              @click="handleLater"
-              :disabled="downloadState === 'downloading'"
-              class="update-btn-secondary"
-            >
-              {{ t('comp.update.noThanks') }}
-            </button>
-            <button @click="handlePrimaryAction" class="update-btn-primary">
-              <span class="flex items-center justify-center gap-2">
-                <i
-                  :class="
-                    downloadState === 'ready'
-                      ? 'ri-check-double-line text-lg'
-                      : 'ri-download-2-line text-lg'
-                  "
-                ></i>
-                {{
-                  downloadState === 'downloading'
-                    ? t('comp.update.backgroundDownload')
-                    : downloadState === 'ready'
-                      ? t('comp.update.installNow')
-                      : t('comp.update.nowUpdate')
-                }}
-              </span>
-            </button>
           </div>
         </section>
       </div>
@@ -115,6 +132,7 @@ import { useI18n } from 'vue-i18n';
 
 import { fetchTesterCredits, type TesterCredit } from '@/api/testerCredits';
 import TesterCredits from '@/components/common/TesterCredits.vue';
+import ShaderMeshDrift from '@/components/lyric/ShaderMeshDrift.vue';
 import { closeUpdateModal, openUpdateModal, updateModalState } from '@/composables/useUpdateModal';
 import {
   getApkDownloadState,
@@ -131,13 +149,92 @@ const message = useMessage();
 
 const REMIND_LATER_KEY = 'update_remind_later_timestamp';
 const APK_READY_KEY = 'apk_update_ready';
+const LAST_SEEN_VERSION_KEY = 'app-last-seen-version';
 const SERVER_DOWNLOAD_URL = 'https://mucang.xyz/zephyrus/apks/zephyrus-player-latest.apk';
+/** 阶段一（居中标题）停留时长 */
+const SPLASH_MS = 1600;
+/** 结构化更新点上限 */
+const CHANGELOG_LIMIT = 5;
 
-const showModal = computed(() => updateModalState.value.show);
+// ==================== 场景与阶段 ====================
+// update=发现新版本（composable 驱动）；welcome=版本变化后的更新完成欢迎
+const welcomeActive = ref(false);
+const scenario = computed<'update' | 'welcome'>(() => (welcomeActive.value ? 'welcome' : 'update'));
+const stage = ref<'splash' | 'list'>('splash');
+let stageTimer = 0;
+
+const cardVisible = computed(() => updateModalState.value.show || welcomeActive.value);
 const updateInfo = computed<UpdateResult | null>(() => updateModalState.value.info);
-const latestVersion = computed(() => updateInfo.value?.latestVersion || '');
-const currentVersion = computed(() => updateInfo.value?.currentVersion || APP_VERSION);
+const displayedVersion = computed(
+  () =>
+    (scenario.value === 'welcome' ? APP_VERSION : updateInfo.value?.latestVersion) || APP_VERSION
+);
 
+function startStageFlow() {
+  window.clearTimeout(stageTimer);
+  stage.value = 'splash';
+  stageTimer = window.setTimeout(() => {
+    stage.value = 'list';
+  }, SPLASH_MS);
+}
+
+watch(cardVisible, (visible) => {
+  window.clearTimeout(stageTimer);
+  if (visible) {
+    startStageFlow();
+  } else {
+    stage.value = 'splash';
+    showTesters.value = false;
+  }
+});
+
+function finishWelcome() {
+  welcomeActive.value = false;
+}
+
+function handleBackdropDismiss() {
+  if (scenario.value === 'welcome') finishWelcome();
+  else handleLater();
+}
+
+// ==================== 结构化更新点解析 ====================
+// 发布说明约定格式：`- 标题 | 说明 | ri-图标名`（说明与图标可省略）
+interface ChangelogItem {
+  title: string;
+  desc: string;
+  icon: string;
+}
+
+function parseChangelog(body: string): ChangelogItem[] {
+  const items: ChangelogItem[] = [];
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!/^\*\s|^- /.test(line)) continue;
+    const text = line.replace(/^[-*]\s*/, '').trim();
+    if (!text || text.startsWith('<!--')) continue;
+    const parts = text.split(/\s*[|｜]\s*/);
+    const title = parts[0]?.trim();
+    if (!title) continue;
+    const icon = parts[2]?.trim();
+    items.push({
+      title,
+      desc: parts[1]?.trim() || '',
+      icon: icon && /^ri-[a-z0-9-]+$/i.test(icon) ? icon : 'ri-music-2-line'
+    });
+    if (items.length >= CHANGELOG_LIMIT) break;
+  }
+  return items;
+}
+
+const changelogItems = computed(() =>
+  scenario.value === 'update' ? parseChangelog(updateInfo.value?.releaseInfo?.body || '') : []
+);
+
+const parsedReleaseNotes = computed(() =>
+  renderReleaseNotes(updateInfo.value?.releaseInfo?.body || '')
+);
+
+// ==================== 下载（自原实现平移） ====================
 const downloadState = ref<'idle' | 'downloading' | 'ready' | 'error'>('idle');
 const downloadProgress = ref(0);
 const downloadError = ref('');
@@ -161,22 +258,30 @@ const downloadSpeedText = computed(() => {
   return '';
 });
 
-const parsedReleaseNotes = computed(() =>
-  renderReleaseNotes(updateInfo.value?.releaseInfo?.body || '')
+const primaryLabel = computed(() =>
+  downloadState.value === 'downloading'
+    ? t('comp.update.backgroundDownload')
+    : downloadState.value === 'ready'
+      ? t('comp.update.installNow')
+      : t('comp.update.nowUpdate')
 );
+
 const testers = ref<TesterCredit[]>([]);
 const showTesters = ref(false);
-watch([showModal, latestVersion], async ([visible, version], _, onCleanup) => {
-  showTesters.value = false;
-  testers.value = [];
-  if (!visible || !version || IS_TEST_BUILD) return;
-  let current = true;
-  onCleanup(() => {
-    current = false;
-  });
-  const list = await fetchTesterCredits(version);
-  if (current) testers.value = list;
-});
+watch(
+  [cardVisible, () => updateInfo.value?.latestVersion],
+  async ([visible, version], _, onCleanup) => {
+    showTesters.value = false;
+    testers.value = [];
+    if (!visible || scenario.value !== 'update' || !version || IS_TEST_BUILD) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    const list = await fetchTesterCredits(String(version));
+    if (current) testers.value = list;
+  }
+);
 
 const shouldShowReminder = (): boolean => {
   const savedTime = parseInt(localStorage.getItem(REMIND_LATER_KEY) || '', 10);
@@ -262,7 +367,7 @@ const getDownloadUrl = () =>
 
 /**
  * 主按钮：未下载时「立即更新」（前台下载并显示进度）；
- * 下载中变为「后台下载」，点击后转入后台（关闭弹窗，下载继续）；
+ * 下载中变为「后台下载」，点击后转入后台（关闭卡片，下载继续）；
  * 下载就绪后变为「立即安装」，点击唤起安装器。
  */
 const handlePrimaryAction = () => {
@@ -308,7 +413,19 @@ const checkForUpdates = async () => {
   }
 };
 
+/** 版本变化检测：覆盖安装/刷新后首启，播放「您已更新至」欢迎卡（测试站网页刷新不弹） */
+function detectVersionChange() {
+  const seen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
+  localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+  if (!seen || seen === APP_VERSION) return;
+  if (updateModalState.value.show) return;
+  // 测试版网页每次部署都换版本号，欢迎卡只在 Android（含测试 APK）或正式版展示
+  if (IS_TEST_BUILD && !isAndroidNative()) return;
+  welcomeActive.value = true;
+}
+
 onMounted(() => {
+  detectVersionChange();
   setTimeout(() => {
     checkForUpdates();
   }, 2000);
@@ -316,6 +433,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearDownloadTimer();
+  window.clearTimeout(stageTimer);
 });
 </script>
 
@@ -328,102 +446,306 @@ onUnmounted(() => {
   place-items: center;
   padding: max(16px, var(--safe-area-inset-top, 0px)) max(16px, var(--safe-area-inset-right, 0px))
     max(16px, var(--safe-area-inset-bottom, 0px)) max(16px, var(--safe-area-inset-left, 0px));
-  background: #0008;
+  background: rgb(0 0 0 / 55%);
 }
-.update-sheet {
-  width: min(100%, 34rem);
-  max-height: 100%;
-  min-height: 0;
+
+/* 居中圆角卡片：Mesh drift 同源背景 */
+.update-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  overflow: auto;
-  color: var(--floating-text);
-  background: var(--floating-surface);
-  border: 1px solid var(--floating-line);
-  border-radius: 28px;
-  box-shadow: 0 16px 48px #0004;
-}
-.update-sheet > :not(.update-sheet-notes, .update-testers) {
-  flex-shrink: 0;
-}
-.update-sheet-title {
-  color: var(--floating-text);
-}
-.update-sheet-subtitle {
-  color: var(--floating-muted);
-}
-.update-testers {
-  overflow: auto;
-}
-.credits-back {
-  margin-top: 12px;
-  color: var(--floating-muted);
+  width: min(100%, 380px);
+  height: min(86vh, 620px);
+  overflow: hidden;
+  color: #f4f3f7;
+  background: #101018;
+  border-radius: 26px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 45%);
+  isolation: isolate;
 }
 
-.update-version-pill {
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #1a1a1c;
-  background: var(--accent-color, #d4a056);
-  border-radius: 999px;
+.card-shader {
+  z-index: 0;
 }
 
-.update-sheet-notes {
-  background: var(--floating-inset);
-  min-height: min(6rem, 22dvh);
+.card-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(10 10 16 / 10%) 0%, rgb(10 10 16 / 42%) 100%);
+  pointer-events: none;
 }
 
-.update-sheet-notes-text {
-  color: var(--floating-text);
+.card-brand {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 2;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 88%);
 }
 
-.update-sheet-track {
-  background: var(--floating-inset);
+/* 自上而下依次出现 */
+.stag {
+  animation: update-card-stag 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--stag-delay, 0ms);
 }
 
-.update-progress-fill {
-  background: var(--accent-color, #d4a056);
+@keyframes update-card-stag {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.update-btn-secondary,
-.update-btn-primary {
-  flex: 1;
-  padding: 16px;
-  border: none;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
+.card-splash {
+  position: relative;
+  z-index: 2;
   display: flex;
+  flex: 1;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition:
-    transform 0.15s ease,
-    opacity 0.2s ease;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
 }
 
-.update-btn-secondary {
-  color: var(--floating-text);
-  background: var(--floating-control);
+.splash-kicker {
+  font-size: 17px;
+  font-weight: 650;
+  color: rgb(255 255 255 / 92%);
 }
 
-.update-btn-secondary:disabled {
-  opacity: 0.5;
+.splash-version {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
 }
 
-.update-btn-primary {
-  color: #1a1a1c;
-  background: var(--accent-color, #d4a056);
+.card-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 52px 22px 20px;
 }
 
-.update-btn-primary:disabled {
-  opacity: 0.6;
+.body-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.update-btn-secondary:active,
-.update-btn-primary:active {
-  transform: scale(0.98);
+.head-kicker {
+  font-size: 13px;
+  font-weight: 650;
+  color: rgb(255 255 255 / 78%);
+}
+
+.head-version {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.08;
+}
+
+.card-divider {
+  height: 1px;
+  margin: 14px 0;
+  background: rgb(255 255 255 / 22%);
+}
+
+.footer-divider {
+  margin-top: auto;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.changelog-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.item-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  color: #17171e;
+  background: #fff;
+  border-radius: 50%;
+}
+
+.item-copy {
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.item-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.item-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 62%);
+}
+
+.changelog-fallback {
+  overflow-y: auto;
+  max-height: 100%;
+  padding: 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgb(255 255 255 / 86%);
+  background: rgb(255 255 255 / 8%);
+  border-radius: 14px;
+}
+
+.changelog-fallback :deep(a) {
+  color: #fff;
+}
+
+.testers-link {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 60%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.testers-view {
+  overflow: auto;
+}
+
+.testers-back {
+  align-self: flex-start;
+  margin-top: 10px;
+  font-size: 12px;
+  color: rgb(255 255 255 / 60%);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.download-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.download-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.download-track {
+  height: 6px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 16%);
+  border-radius: 999px;
+}
+
+.download-fill {
+  height: 100%;
+  background: #fff;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.download-speed {
+  font-size: 11px;
+  color: rgb(255 255 255 / 55%);
+}
+
+.download-error {
+  font-size: 11.5px;
+  color: #ffb3b3;
+}
+
+.footer-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.btn-ghost {
+  padding: 8px 4px;
+  font-size: 13px;
+  color: rgb(255 255 255 / 62%);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn-pill {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #17171e;
+  background: #fff;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn-pill:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stag {
+    animation: none;
+  }
+
+  .btn-pill {
+    transition: none;
+  }
 }
 
 .update-modal-enter-active,
@@ -431,26 +753,23 @@ onUnmounted(() => {
   transition: opacity 0.3s ease;
 }
 
+.update-modal-enter-active .update-card,
+.update-modal-leave-active .update-card {
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+
 .update-modal-enter-from,
 .update-modal-leave-to {
   opacity: 0;
 }
 
-.update-modal-enter-active .update-sheet,
-.update-modal-leave-active .update-sheet {
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+.update-modal-enter-from .update-card {
+  transform: translateY(18px) scale(0.97);
 }
 
-.update-modal-enter-from .update-sheet,
-.update-modal-leave-to .update-sheet {
-  transform: translateY(12px) scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .update-modal-enter-active,
-  .update-modal-leave-active,
-  .update-modal-enter-active .update-sheet,
-  .update-modal-leave-active .update-sheet {
-    transition: none;
-  }
+.update-modal-leave-to .update-card {
+  transform: scale(0.97);
 }
 </style>

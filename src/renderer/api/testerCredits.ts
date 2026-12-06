@@ -6,9 +6,19 @@ export interface TesterCredit {
   name: string;
   avatar: string;
 }
-export type CreditProfile = Pick<TesterCredit, 'name' | 'avatar'>;
+export type CreditProfile = { name: string } & (
+  | { avatar: string }
+  | { avatarUpload: string }
+  | { keepUploadedAvatar: true }
+);
 
-type CreditState = { decided: boolean; owned: boolean; name?: string; avatar?: string };
+type CreditState = {
+  decided: boolean;
+  owned: boolean;
+  name?: string;
+  avatar?: string;
+  uploadedAvatar?: boolean;
+};
 
 async function request(path: string, body?: object) {
   return fetch(`${BASE}${path}`, {

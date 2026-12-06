@@ -4,7 +4,13 @@
       <!-- 登录视图：内嵌登录组件 -->
       <template v-if="view === 'login'">
         <section class="ac-card ac-login-card">
-          <account-login-morph @back="closeLogin" @success="onLoginSuccess" @error="onLoginError" />
+          <account-login-morph
+            :key="loginPlatform"
+            :initial-platform="loginPlatform"
+            @back="closeLogin"
+            @success="onLoginSuccess"
+            @error="onLoginError"
+          />
         </section>
       </template>
 
@@ -116,7 +122,7 @@
 <script lang="ts" setup>
 import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -126,6 +132,7 @@ import { platformDisplayName, useLocalProfileStore } from '@/store/modules/local
 import { type PlatformAccount, usePlatformAccountsStore } from '@/store/modules/platformAccounts';
 import { useUserStore } from '@/store/modules/user';
 import { getImgUrl } from '@/utils';
+import { isTrialPlatform } from '@/utils/trialPlayback';
 
 defineOptions({ name: 'UserAccounts' });
 
@@ -141,6 +148,18 @@ const { accounts, activeAccountId, activeAccount } = storeToRefs(accountStore);
 const { userDetail, recordList } = storeToRefs(userStore);
 
 const view = ref<'list' | 'login'>('list');
+const loginPlatform = computed(() => {
+  const platform = route.query.platform;
+  return route.query.panel === 'login' && isTrialPlatform(platform) ? platform : 'netease';
+});
+watch(
+  () => route.query.panel,
+  (panel, previous) => {
+    if (panel === 'login') view.value = 'login';
+    else if (previous === 'login') view.value = 'list';
+  },
+  { immediate: true }
+);
 const deletingAccountId = ref<string | null>(null);
 let backDisposer: (() => void) | null = null;
 
@@ -154,7 +173,7 @@ const closeLogin = () => {
 };
 
 const onLoginSuccess = () => {
-  view.value = 'list';
+  closeLogin();
   // 兜底：登录组件未激活新账号时补激活，/user 页的 activeAccountId watch 会自动重载数据
   if (!activeAccountId.value && accounts.value.length) {
     accountStore.setActiveAccount(accounts.value[accounts.value.length - 1].accountId);
@@ -207,7 +226,6 @@ const confirmRemove = async (account: PlatformAccount) => {
 };
 
 onMounted(() => {
-  if (route.query.panel === 'login') view.value = 'login';
   backDisposer = registerMobileBackLayer({
     id: 'user-accounts-login',
     priority: 900,

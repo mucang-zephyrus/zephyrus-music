@@ -57,6 +57,7 @@ export function parseKrcLyrics(payload: string): ParseResult<ParsedLyrics> {
     lines.push({
       startTime,
       duration,
+      reliableEndTime: duration > 0 ? startTime + duration : null,
       fullText,
       words: applySpacing(words, fullText)
     });

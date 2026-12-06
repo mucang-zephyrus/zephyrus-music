@@ -1,10 +1,52 @@
 export default {
+  configBackup: {
+    title: 'Configuration backup',
+    export: 'Export configuration',
+    includes:
+      'The encrypted backup includes music accounts and recoverable sessions, player and general settings, and section video rules. Font, image, and video files stay on this device.',
+    keyExplanation:
+      'Keep the recovery key separate from the backup file. You’ll need both to restore.',
+    key: 'Recovery key',
+    copy: 'Copy key',
+    save: 'Save backup',
+    import: 'Import configuration',
+    restoreExplanation:
+      'Choose a backup file and enter its recovery key to preview what will be restored.',
+    file: 'Backup file',
+    preview: 'Preview restore',
+    summary: '{general} general settings, {player} player settings, {rules} section video rules',
+    accounts: 'Music accounts in this backup',
+    confirmExplanation:
+      'Valid backup values replace the corresponding settings. Existing sessions for the same account take precedence.',
+    confirm: 'Restore configuration',
+    cancel: 'Cancel',
+    restored: 'Configuration restored',
+    sessions: 'Restored {count} account sessions.',
+    relogin: 'Sign in again to these accounts',
+    assets: 'Select these files again',
+    background: 'Background image',
+    font: 'Font',
+    video: 'Video',
+    reload: 'Done and reload',
+    exportError: 'Could not create a backup. Try again.',
+    copyError: 'Automatic copy failed. Copy the key manually.',
+    copied: 'Recovery key copied.',
+    saved: 'Backup saved.',
+    download: 'Backup download started.',
+    saveError: 'Could not save the backup. Try again.',
+    sizeError: 'The backup file exceeds 12 MB.',
+    versionError: 'This version does not support the backup format.',
+    readError: 'Could not read the backup. Check the recovery key and file.',
+    restoreError: 'Restore failed. Your configuration was kept.',
+    close: 'Close'
+  },
   storageWriteFailed: 'Failed to save settings: browser storage write did not take effect',
   theme: 'Theme',
   language: 'Language',
   regard: 'About',
   logout: 'Logout',
   sections: {
+    'config-backup': 'Configuration backup',
     basic: 'Basic Settings',
     interface: 'Interface Settings',
     appearance: 'Appearance',
@@ -417,12 +459,22 @@ export default {
       'The "Error" style contains intense flashing. Tap again to confirm (photosensitivity)'
   },
   lyricSettings: {
-    hideIntroOutroCredits: "Hide intro/outro credits",
-    creditDescription: "Hide credit lines at the start and end. Original lyrics and shared exports stay intact.",
-    creditKeywords: "Credit keywords",
-    creditKeywordsHelp: "One keyword per line. Simplified/traditional Chinese and letter case are equivalent. Matches the complete field before a colon. No regular expressions. An empty list disables matching.",
-    saveCreditKeywords: "Save keywords",
-    restoreCreditKeywords: "Restore default keywords",
+    lyricTextDisplay: 'Lyric text display',
+    punctuationMode: 'Punctuation',
+    punctuationModes: {
+      keep: 'Keep punctuation',
+      remove: 'Remove all punctuation',
+      space: 'Replace punctuation with spaces'
+    },
+    removeParentheticals: 'Remove bracketed text',
+    hideIntroOutroCredits: 'Hide intro/outro credits',
+    creditDescription:
+      'Hide credit lines at the start and end. Original lyrics and shared exports stay intact.',
+    creditKeywords: 'Credit keywords',
+    creditKeywordsHelp:
+      'One keyword per line. Simplified/traditional Chinese and letter case are equivalent. Matches the complete field before a colon. No regular expressions. An empty list disables matching.',
+    saveCreditKeywords: 'Save keywords',
+    restoreCreditKeywords: 'Restore default keywords',
 
     title: 'Layout',
     showCommentSection: 'Show comment section',
@@ -499,8 +551,12 @@ export default {
     hidePlayBar: 'Hide Play Bar',
     hideMiniPlayBar: 'Hide Mini Play Bar',
     alwaysShowPlayerControls: 'Always show player controls',
+    landscapeAlwaysShowProgress: 'Always show progress bar in landscape',
+    landscapeAlwaysShowProgressDescription:
+      'In landscape, auto-hide collapses song info but keeps the progress bar visible',
     autoClimaxAnalysis: 'Auto Climax Detection',
-    autoClimaxAnalysisDescription: 'Detect chorus segments from audio when no manual/community annotation exists',
+    autoClimaxAnalysisDescription:
+      'Detect chorus segments from audio when no manual/community annotation exists',
     showMiniPlayBar: 'Show Mini Play Bar',
     backgroundTheme: 'Background Theme',
     themeOptions: {

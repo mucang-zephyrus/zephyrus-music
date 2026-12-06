@@ -5,6 +5,7 @@ export const MOBILE_PLAYER_STYLE_KEYS = [
   'wordCloud',
   'dotMatrix',
   'impact',
+  'flashLyrics',
   'smoke',
   'error'
 ] as const;
@@ -27,6 +28,13 @@ export interface PlayerStyleClimaxColors {
 }
 
 export interface PlayerStyleCustomConfig {
+  flashReduceMotion?: boolean;
+  /** 快闪高潮跳帧同步源：随机间隔 / 卡 BPM 拍 / 卡鼓点重拍 / 卡能量峰 */
+  climaxJumpSync?: 'random' | 'bpm' | 'beat' | 'energy';
+  /** 游离（Mesh drift）背景染色：default=原灰白配方；song=跟随歌曲主题色整体换色系 */
+  shaderTint?: 'default' | 'song';
+  /** 游离强制显示整行歌词：整行模式下特殊词唱到即变色+动画（非逐字开场预变色） */
+  flashWholeLine?: boolean;
   impactRough?: boolean;
   impactDistress?: number;
   impactReactiveDistress?: boolean;
@@ -74,6 +82,8 @@ export interface PlayerStyleCustomConfig {
   builtinFontId?: string;
   customFontFamily?: string;
   customFontName?: string;
+  customFontAssetId?: string;
+  /** Legacy fonts stored directly in the settings JSON. */
   customFontData?: string;
   /** Font weight used when a built-in or imported custom font is selected. */
   fontWeight?: number;

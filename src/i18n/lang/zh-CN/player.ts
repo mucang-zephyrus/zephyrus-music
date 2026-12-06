@@ -1,4 +1,29 @@
 export default {
+  sectionVideo: {
+    mvLoading: '正在查询 MV…',
+    mvAvailable: '本曲有 MV',
+    mvUnavailable: '本曲暂无 MV',
+    mvUnsupported: '此来源不支持歌曲 MV',
+    mvFailed: 'MV 查询失败',
+    retryMv: '重试',
+    songSettings: '歌曲设置',
+    title: '段落视频',
+    source: '来源',
+    mv: '歌曲 MV',
+    local: '导入视频',
+    offset: '同步偏移（秒）',
+    pick: '选择视频',
+    missing: '本机找不到这个视频，请重新选择。',
+    sections: '播放段落',
+    empty: '暂无可选段落。',
+    stale: '段落边界已变化，请重新勾选受影响的段落。',
+    clearStale: '清除失效选区',
+    failed: '保存失败，请重试。',
+    climax: '高潮',
+    interlude: '间奏',
+    outro: '尾奏',
+    other: '其余段落'
+  },
   impact: {
     rough: '粗糙化边缘',
     distress: '随机斑驳强度',
@@ -10,6 +35,18 @@ export default {
     lyricSaturation: '歌词颜色饱和度',
     layoutSaturation: '布局颜色饱和度',
     swapArtistLanguages: '互换中英文位置'
+  },
+  flashLyrics: {
+    reduceMotion: '减少动态效果',
+    wholeLine: '强制显示整行歌词',
+    climaxJumpSync: '高潮跳变同步',
+    jumpSyncRandom: '随机',
+    jumpSyncBpm: '卡BPM',
+    jumpSyncBeat: '卡鼓点',
+    jumpSyncEnergy: '卡能量',
+    shaderTint: '背景染色',
+    tintDefault: '默认',
+    tintSong: '跟随歌曲'
   },
   dotMatrix: {
     shape: '点阵形状',
@@ -163,6 +200,7 @@ export default {
   // 播放器样式
   styles: {
     impact: '冲击',
+    flashLyrics: '游离',
     dotMatrix: '点阵',
     wordCloud: '词云',
     default: '默认',
@@ -191,6 +229,9 @@ export default {
     styleDefaultFont: '样式默认',
     fontWeight: '字体粗细',
     importFont: '导入字体',
+    fontTooLarge: '字体文件不能超过 30 MB',
+    fixedFontWeight: '固定字重',
+    fontImportFailed: '无法导入字体，请检查文件或浏览器存储设置。',
     showArtwork: '显示封面',
     showLyricsZone: '显示歌词区域',
     showTrackInfo: '封面下方显示歌名与作者',
@@ -323,6 +364,14 @@ export default {
     continuePlaying: '播放列表',
     fromSource: '来自 {name}',
     clearQueue: '清空播放列表'
+  },
+  lyricTools: {
+    comments: '评论区',
+    translation: '译',
+    romanization: '音',
+    aiThanks: '感谢曦演智能提供AI服务',
+    aiLoading: '正在翻译歌词',
+    aiFailed: 'AI 翻译暂不可用，关闭再开启翻译可重试'
   },
   commentPanel: {
     commentsCount: '{n} 条评论',

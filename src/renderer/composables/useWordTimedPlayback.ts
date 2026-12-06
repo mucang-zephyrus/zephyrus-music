@@ -109,7 +109,9 @@ const activeTtmlSource = ref<string | null>(null);
 
 export function useWordTimedPlayback() {
   const amllStore = useAmllStore();
-  const lyric = computed(() => projectCreditTtml(amllStore.ttmlLyric, lyricCreditConfig.value));
+  const lyric = computed(() =>
+    projectCreditTtml(amllStore.ttmlLyric, lyricCreditConfig.value, playMusic.value)
+  );
   const correctedTime = computed(() => Math.max(0, nowTime.value + correctionTime.value));
   const expectedTtmlSource = computed(() => {
     const song = playMusic.value;
@@ -262,15 +264,18 @@ export function useWordTimedPlayback() {
       ? findStartedTimedLineIndex(displayTimes.value, correctedTime.value)
       : nowIndex.value
   );
-  const currentDisplayLine = computed<ILyricText | null>(
-    () => {
-      const line = displayLines.value[displayIndex.value];
-      if (!line || !line.text.trim()) return null;
-      if (usingTtml.value && correctedTime.value * 1000 >= (line.startTime || 0) + (line.duration || 0)) return null;
-      if (!usingTtml.value && correctedTime.value < (lrcTimeArray.value[displayIndex.value] ?? 0)) return null;
-      return line;
-    }
-  );
+  const currentDisplayLine = computed<ILyricText | null>(() => {
+    const line = displayLines.value[displayIndex.value];
+    if (!line || !line.text.trim()) return null;
+    if (
+      usingTtml.value &&
+      correctedTime.value * 1000 >= (line.startTime || 0) + (line.duration || 0)
+    )
+      return null;
+    if (!usingTtml.value && correctedTime.value < (lrcTimeArray.value[displayIndex.value] ?? 0))
+      return null;
+    return line;
+  });
   const displayLineKey = computed(
     () =>
       `${source.value}:${displayIndex.value}:${currentDisplayLine.value?.startTime ?? 'unavailable'}`

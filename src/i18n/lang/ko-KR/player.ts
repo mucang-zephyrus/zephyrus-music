@@ -1,4 +1,29 @@
 export default {
+  sectionVideo: {
+    mvLoading: '뮤직비디오 확인 중…',
+    mvAvailable: '이 곡의 뮤직비디오가 있습니다',
+    mvUnavailable: '이 곡의 뮤직비디오가 없습니다',
+    mvUnsupported: '이 소스는 곡의 뮤직비디오를 지원하지 않습니다',
+    mvFailed: '뮤직비디오를 확인할 수 없습니다',
+    retryMv: '다시 시도',
+    songSettings: '곡 설정',
+    title: '구간 동영상',
+    source: '소스',
+    mv: '곡의 뮤직비디오',
+    local: '가져온 동영상',
+    offset: '동기화 오프셋(초)',
+    pick: '동영상 선택',
+    missing: '이 기기에 동영상이 없습니다. 다시 선택하세요.',
+    sections: '재생 구간',
+    empty: '선택할 수 있는 구간이 없습니다.',
+    stale: '구간 경계가 바뀌었습니다. 해당 구간을 다시 선택하세요.',
+    clearStale: '유효하지 않은 선택 지우기',
+    failed: '저장하지 못했습니다. 다시 시도하세요.',
+    climax: '클라이맥스',
+    interlude: '간주',
+    outro: '아웃트로',
+    other: '나머지 구간'
+  },
   impact: {
     rough: '거친 가장자리',
     distress: '잉크 얼룩 강도',
@@ -10,6 +35,18 @@ export default {
     lyricSaturation: '가사 채도',
     layoutSaturation: '레이아웃 채도',
     swapArtistLanguages: '아티스트 이름의 중국어와 영어 위치 바꾸기'
+  },
+  flashLyrics: {
+    reduceMotion: '동작 줄이기',
+    wholeLine: '전체 줄 강제 표시',
+    climaxJumpSync: '클라이맥스 점프 동기화',
+    jumpSyncRandom: '랜덤',
+    jumpSyncBpm: 'BPM 맞춤',
+    jumpSyncBeat: '드럼 맞춤',
+    jumpSyncEnergy: '에너지 맞춤',
+    shaderTint: '배경 색조',
+    tintDefault: '기본',
+    tintSong: '노래 따라가기'
   },
   dotMatrix: {
     shape: '셀 모양',
@@ -164,6 +201,7 @@ export default {
   // 플레이어 스타일
   styles: {
     impact: '충격',
+    flashLyrics: '표류',
     dotMatrix: '도트 매트릭스',
     wordCloud: '워드 클라우드',
     default: '기본',
@@ -193,6 +231,9 @@ export default {
     styleDefaultFont: '스타일 기본값',
     fontWeight: '글꼴 굵기',
     importFont: '글꼴 가져오기',
+    fontTooLarge: '글꼴 파일은 30 MB 이하여야 합니다.',
+    fixedFontWeight: '고정 굵기',
+    fontImportFailed: '글꼴을 가져올 수 없습니다. 파일이나 브라우저 저장소 설정을 확인하세요.',
     showArtwork: '커버 표시',
     showLyricsZone: '가사 영역 표시',
     showTrackInfo: '커버 아래 곡명·아티스트 표시',
@@ -324,6 +365,14 @@ export default {
     continuePlaying: '재생목록',
     fromSource: '{name}에서',
     clearQueue: '재생 목록 비우기'
+  },
+  lyricTools: {
+    comments: '댓글',
+    translation: '번',
+    romanization: '음',
+    aiThanks: 'AI 서비스를 제공한 曦演智能에 감사드립니다',
+    aiLoading: '가사 번역 중',
+    aiFailed: 'AI 번역을 사용할 수 없습니다. 번역을 껐다가 다시 켜서 재시도하세요.'
   },
   commentPanel: {
     commentsCount: '댓글 {n}개',

@@ -190,6 +190,12 @@ function mergeGroup(main: Row[], translation: Row[], rule: MergeRule): Row {
       index < main.length - 1 && wordIndex === array.length - 1 ? { ...word, space: true } : word
     )
   );
+  const ends = main.map(({ line }) => line.reliableEndTime);
+  const reliableEndTime = ends.every((value): value is number => typeof value === 'number')
+    ? Math.max(...ends)
+    : ends.every((value) => value === undefined)
+      ? undefined
+      : null;
   return {
     indices: all.flatMap((r) => r.indices).sort((a, b) => a - b),
     rule,
@@ -204,6 +210,7 @@ function mergeGroup(main: Row[], translation: Row[], rule: MergeRule): Row {
             .join(' ')
         : first.romaText,
       startTime: first.startTime,
+      reliableEndTime,
       duration:
         first.startTime === -1 ? 0 : Math.max(...all.map((r) => end(r.line))) - first.startTime!,
       words: words.length ? words : undefined,

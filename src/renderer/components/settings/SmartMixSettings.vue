@@ -5,7 +5,7 @@
         <span class="st-title">智能过渡</span>
         <span class="st-description">在歌曲尾部预加载下一首并平滑衔接</span>
       </div>
-      <n-switch v-model:value="smartTransitionEnabled" aria-label="启用智能过渡" />
+      <settings-capsule v-model="smartTransitionEnabled" aria-label="启用智能过渡" />
     </div>
 
     <div class="st-slider-section" :class="{ disabled: !smartTransitionEnabled }">
@@ -65,7 +65,7 @@
         <span class="st-detail-label">无缝切歌</span>
         <span class="st-description">首尾直接拼接，不使用淡入淡出</span>
       </div>
-      <n-switch v-model:value="gaplessEnabled" aria-label="启用无缝切歌" />
+      <settings-capsule v-model="gaplessEnabled" aria-label="启用无缝切歌" />
     </div>
 
     <div v-if="smartTransitionEnabled" class="st-secondary-row st-bpm-row">
@@ -73,7 +73,7 @@
         <span class="st-detail-label">BPM 预分析</span>
         <span class="st-description">提升节拍和乐句衔接质量</span>
       </div>
-      <n-switch v-model:value="bpmPreAnalysis" aria-label="启用 BPM 预分析" />
+      <settings-capsule v-model="bpmPreAnalysis" aria-label="启用 BPM 预分析" />
     </div>
 
     <div v-if="smartTransitionEnabled" class="st-secondary-row">
@@ -81,7 +81,7 @@
         <span class="st-detail-label">智能接法</span>
         <span class="st-description">按歌曲首尾特征自动选择硬切/换手/骑尾衔接</span>
       </div>
-      <n-switch v-model:value="adaptiveTransitions" aria-label="启用智能接法" />
+      <settings-capsule v-model="adaptiveTransitions" aria-label="启用智能接法" />
     </div>
     <div
       v-if="smartTransitionEnabled && adaptiveTransitions && lastTransitionReason"
@@ -93,9 +93,10 @@
 </template>
 
 <script setup lang="ts">
-import { NSlider, NSwitch } from 'naive-ui';
+import { NSlider } from 'naive-ui';
 import { computed, onMounted, ref, watch } from 'vue';
 
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { playMusic } from '@/hooks/MusicHook';
 import {
   isLevelAvailable,

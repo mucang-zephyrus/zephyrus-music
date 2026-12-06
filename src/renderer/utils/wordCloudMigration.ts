@@ -11,6 +11,7 @@ export function migrateWordCloudSettings<T extends Record<string, any>>(saved: T
       'builtinFontId',
       'customFontFamily',
       'customFontName',
+      'customFontAssetId',
       'customFontData',
       'fontWeight'
     ]) {

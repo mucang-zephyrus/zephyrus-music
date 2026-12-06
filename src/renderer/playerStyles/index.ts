@@ -5,6 +5,7 @@ import './starChart';
 import './wordCloud';
 import './dotMatrix';
 import './impact';
+import './flashLyrics';
 import './smoke';
 import './error';
 

@@ -1,4 +1,5 @@
 import type { SongResult } from '@/types/music';
+import { isLocalSongResult, slimLocalSong } from '@/utils/localSongStorage';
 
 /**
  * 播放会话快照 —— 划掉后台恢复的落盘原子键
@@ -21,7 +22,7 @@ export interface PlayerSessionSnapshot {
 
 /** 恢复所需最小曲目快照（对齐 playlist minifySong 口径，另保留 platform/playMusicUrl 供恢复链判定本地/云端） */
 export function minifySongForSnapshot(s: SongResult): SongResult {
-  return {
+  const minified = {
     id: s.id,
     name: s.name,
     picUrl: s.picUrl,
@@ -34,11 +35,20 @@ export function minifySongForSnapshot(s: SongResult): SongResult {
     dt: s.dt,
     playMusicUrl: s.playMusicUrl
   } as SongResult;
+  // 本地歌曲快照再瘦身：base64 封面/解析歌词不落盘（否则超配额后快照整体失效），
+  // 封面歌词由恢复链 hydrateLocalSong 从曲库回填
+  return isLocalSongResult(s) ? slimLocalSong(minified) : minified;
 }
 
 export function minifySongForPlaylist(song: SongResult): SongResult {
   const minified = minifySongForSnapshot(song);
-  if (song.platform !== 'server' && !String(song.id).startsWith('server:')) {
+  // 本地歌曲必须保留 playMusicUrl：local:// 永不过期，web-file 由恢复链按 id 从曲库重解析；
+  // 其余在线歌曲的直链会过期，落盘前删除
+  if (
+    song.platform !== 'server' &&
+    !String(song.id).startsWith('server:') &&
+    !isLocalSongResult(song)
+  ) {
     delete minified.playMusicUrl;
   }
   return minified;

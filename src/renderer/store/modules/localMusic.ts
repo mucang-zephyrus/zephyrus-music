@@ -9,6 +9,8 @@ import { ref } from 'vue';
 import useIndexedDB from '@/hooks/IndexDBHook';
 import { listLocalAudioFiles, readLocalAudioMetadata } from '@/services/localMusicNative';
 import type { LocalMusicEntry } from '@/types/localMusic';
+import { parseAudioFileMetadata } from '@/utils/audioMetadata';
+import { runOrderedPool } from '@/utils/listWindow';
 
 const { message } = createDiscreteApi(['message']);
 
@@ -17,7 +19,7 @@ const LOCAL_MUSIC_STORE = 'local_music' as const;
 
 /** IndexedDB 数据类型映射 */
 type LocalMusicDBStores = {
-  local_music: LocalMusicEntry;
+  local_music: LocalMusicEntry & { audioFile?: File };
 };
 
 /**
@@ -155,13 +157,29 @@ export const useLocalMusicStore = defineStore(
             const { files, reliable } = await listLocalAudioFiles(folder);
             const seen = new Set(files.map((file) => file.uri));
             const pending: LocalMusicEntry[] = [];
-            for (const file of files) {
+            const flushPending = async () => {
+              await localDB.updateBatch(LOCAL_MUSIC_STORE, pending);
+              for (const entry of pending) entries.set(entry.filePath, entry);
+              pending.length = 0;
+              listChanged = true;
+              if (performance.now() - lastListUpdate > 250) {
+                musicList.value = [...entries.values()];
+                lastListUpdate = performance.now();
+                listChanged = false;
+              }
+            };
+            // 先收集变更文件，再以小并发读元数据：原生侧每个请求独立线程，
+            // 旧实现逐文件 await，吞吐被单次桥往返串行排队拖慢
+            const changed = files.filter((file) => {
               const cached = entries.get(file.uri);
-              if (
+              return (
                 !cached ||
                 cached.modifiedTime !== file.lastModified ||
                 cached.fileSize !== file.size
-              ) {
+              );
+            });
+            await runOrderedPool(
+              changed.map((file) => async () => {
                 try {
                   const meta = await readLocalAudioMetadata(file);
                   pending.push({
@@ -169,26 +187,17 @@ export const useLocalMusicStore = defineStore(
                     filePath: file.uri,
                     modifiedTime: file.lastModified,
                     fileSize: file.size,
-                    id: cached?.id ?? generateId(file.uri)
+                    id: entries.get(file.uri)?.id ?? generateId(file.uri)
                   });
                 } catch (error) {
                   console.warn('读取本地歌曲失败:', file.name, error);
                   complete = false;
                 }
-              }
-              scanProgress.value++;
-              if (pending.length >= 24) {
-                await localDB.updateBatch(LOCAL_MUSIC_STORE, pending);
-                for (const entry of pending) entries.set(entry.filePath, entry);
-                pending.length = 0;
-                listChanged = true;
-                if (performance.now() - lastListUpdate > 250) {
-                  musicList.value = [...entries.values()];
-                  lastListUpdate = performance.now();
-                  listChanged = false;
-                }
-              }
-            }
+                scanProgress.value++;
+                if (pending.length >= 24) await flushPending();
+              }),
+              3
+            );
             // Older Android builds cannot distinguish an empty folder from a listing error.
             const stale = reliable
               ? [...entries.values()].filter(
@@ -228,13 +237,30 @@ export const useLocalMusicStore = defineStore(
             [],
             stale.map((entry) => entry.id)
           );
-          musicList.value = entries.filter((entry) => !entry.isSession);
+          musicList.value = entries
+            .filter((entry) => !entry.isSession)
+            .map(({ audioFile, ...entry }) =>
+              audioFile ? { ...entry, fileUrl: URL.createObjectURL(audioFile) } : entry
+            );
         })
         .catch((error) => {
           cacheLoad = undefined;
           throw error;
         });
       return cacheLoad;
+    }
+
+    /** 按 id 查条目：先查已加载列表；空列表时单键读库（避免为一次回填拉全库/批量建 blob） */
+    async function getEntryById(id: string): Promise<LocalMusicEntry | undefined> {
+      if (musicList.value.length) {
+        return musicList.value.find((item) => String(item.id) === id);
+      }
+      const localDB = await getDB();
+      const record = await localDB.getData(LOCAL_MUSIC_STORE, id);
+      if (!record) return undefined;
+      return record.audioFile
+        ? { ...record, fileUrl: URL.createObjectURL(record.audioFile) }
+        : record;
     }
 
     async function restoreLibrary(): Promise<void> {
@@ -248,6 +274,40 @@ export const useLocalMusicStore = defineStore(
         triedRecovery = true;
         await scanFolders();
       }
+    }
+
+    async function saveWebFile(file: File, reparse = false) {
+      await loadFromCache();
+      const id = `web-file:${file.size}:${file.lastModified}:${file.name}`;
+      const existing = musicList.value.find((entry) => entry.id === id);
+      if (existing && !reparse) return existing;
+      const metadata = await parseAudioFileMetadata(file);
+      const entry: LocalMusicEntry = {
+        ...metadata,
+        duration: metadata.duration * 1000,
+        id,
+        filePath: id,
+        fileSize: file.size,
+        modifiedTime: file.lastModified,
+        diskNumber: 0,
+        trackNumber: 0,
+        year: 0
+      };
+      const localDB = await getDB();
+      // A track becomes visible only after its metadata and audio commit together.
+      await localDB.updateBatch(LOCAL_MUSIC_STORE, [{ ...entry, audioFile: file }]);
+      const index = musicList.value.findIndex((item) => item.id === id);
+      entry.fileUrl = musicList.value[index]?.fileUrl ?? URL.createObjectURL(file);
+      if (index === -1) musicList.value.push(entry);
+      else musicList.value.splice(index, 1, entry);
+      return entry;
+    }
+
+    async function reparseWebFile(id: string) {
+      const localDB = await getDB();
+      const record = await localDB.getData(LOCAL_MUSIC_STORE, id);
+      if (!record?.audioFile) throw new Error('找不到已保存的音频文件');
+      await saveWebFile(record.audioFile, true);
     }
 
     /** 元数据写回文件成功后，用原生复检返回的新元数据更新 IndexedDB 与列表。 */
@@ -287,8 +347,11 @@ export const useLocalMusicStore = defineStore(
       removeFolder,
       scanFolders,
       loadFromCache,
+      getEntryById,
       restoreLibrary,
-      applyEntryMetadata
+      applyEntryMetadata,
+      saveWebFile,
+      reparseWebFile
     };
   },
   {

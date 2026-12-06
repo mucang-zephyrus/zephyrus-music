@@ -12,6 +12,7 @@ Environment=ALLOWED_ORIGINS=https://mucang.xyz
 Environment=QQ_AUTH_STATE_PATH=/var/lib/zephyrus-platform-webtest/qq-device.json
 Environment=QQ_AUTH_SESSION_PATH=/var/lib/zephyrus-platform-webtest/qq-session.enc
 EnvironmentFile=/etc/zephyrus-platform-webtest.env
+EnvironmentFile=-/etc/zephyrus-platform-webtest-lyrics-ai.env
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes

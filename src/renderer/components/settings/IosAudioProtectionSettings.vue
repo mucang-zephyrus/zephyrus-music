@@ -13,16 +13,17 @@
         {{ error }}
       </p>
     </div>
-    <n-switch
-      :value="enabled"
+    <settings-capsule
+      :model-value="enabled"
       :disabled="!available"
       aria-label="iOS 防打断模式"
-      @update:value="requestChange"
+      @update:model-value="requestChange"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { useIosAudioProtection } from '@/composables/useIosAudioProtection';
 
 const { isIos, available, enabled, confirmationVisible, error, requestChange } =

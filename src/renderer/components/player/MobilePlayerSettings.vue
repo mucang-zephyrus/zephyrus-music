@@ -321,6 +321,37 @@
                       </button>
                     </div>
 
+                    <div class="flex items-center justify-between p-3 rounded-2xl bg-white/5 mb-2">
+                      <div class="min-w-0 pr-3">
+                        <div class="text-sm text-white/80">
+                          {{
+                            tr(
+                              'settings.lyricSettings.landscapeAlwaysShowProgress',
+                              '横屏下始终显示进度条'
+                            )
+                          }}
+                        </div>
+                        <div class="text-xs text-white/40 mt-1">
+                          {{
+                            tr(
+                              'settings.lyricSettings.landscapeAlwaysShowProgressDescription',
+                              '横屏时自动隐藏仅收起歌曲信息，保留进度条'
+                            )
+                          }}
+                        </div>
+                      </div>
+                      <button
+                        class="share-toggle-switch"
+                        :class="{ on: lyricConfig.landscapeAlwaysShowProgress }"
+                        @click="
+                          lyricConfig.landscapeAlwaysShowProgress =
+                            !lyricConfig.landscapeAlwaysShowProgress
+                        "
+                      >
+                        <span class="share-toggle-knob"></span>
+                      </button>
+                    </div>
+
                     <!-- 歌词对齐 -->
                     <div class="flex items-center justify-between p-3 rounded-2xl bg-white/5 mb-2">
                       <div class="min-w-0 pr-3">
@@ -1173,7 +1204,21 @@
               :inert="activeTab !== 'song'"
               :style="getSettingsTabPageStyle('song')"
             >
-              <div v-if="currentSong" class="space-y-4">
+              <div v-if="currentSong && songVjOpen">
+                <div class="module-subpage-header">
+                  <button
+                    type="button"
+                    class="module-subpage-back"
+                    :aria-label="t('common.back')"
+                    @click="closeSongVj"
+                  >
+                    <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+                  </button>
+                  <span class="module-subpage-title">VJ</span>
+                </div>
+                <section-video-settings v-if="activeTab === 'song'" />
+              </div>
+              <div v-else-if="currentSong" class="space-y-4">
                 <div class="flex items-center gap-4 rounded-2xl bg-white/5 p-4">
                   <img
                     :src="getImgUrl(currentSong.picUrl || currentSong.al?.picUrl, '200y200')"
@@ -1202,6 +1247,21 @@
                   </div>
                 </div>
 
+                <div class="module-menu">
+                  <button
+                    ref="songVjButton"
+                    type="button"
+                    class="module-menu-item"
+                    @click="openSongVj"
+                  >
+                    <i class="ri-movie-2-line module-menu-icon" aria-hidden="true"></i>
+                    <span class="module-menu-copy">
+                      <span class="module-menu-label">VJ</span>
+                      <span class="module-menu-summary">{{ t('player.sectionVideo.title') }}</span>
+                    </span>
+                    <i class="ri-arrow-right-s-line module-menu-chevron" aria-hidden="true"></i>
+                  </button>
+                </div>
                 <div v-if="currentAudioParamSegments.length" class="current-audio-params">
                   <span v-for="segment in currentAudioParamSegments" :key="segment">
                     {{ segment }}
@@ -1295,9 +1355,9 @@
 </template>
 
 <script setup lang="ts">
-import { useMessage } from 'naive-ui';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import { computed, type CSSProperties, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -1321,6 +1381,7 @@ import EqControl from '@/components/EQControl.vue';
 import LyricCreditSettings from '@/components/lyric/LyricCreditSettings.vue';
 import PhotosensitivityWarning from '@/components/lyric/PhotosensitivityWarning.vue';
 import PlayerStyleCustomizationPanel from '@/components/player/PlayerStyleCustomizationPanel.vue';
+import SectionVideoSettings from '@/components/player/SectionVideoSettings.vue';
 import IosAudioProtectionSettings from '@/components/settings/IosAudioProtectionSettings.vue';
 import ListenTogetherSettings from '@/components/settings/ListenTogetherSettings.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
@@ -1345,6 +1406,7 @@ import {
 } from '@/services/androidNative';
 import { audioService } from '@/services/audioService';
 import { deleteClimaxCache, getLocalClimax, saveLocalClimax } from '@/services/cacheService';
+import { mergeStoredLyricConfig } from '@/services/lyricCreditConfig';
 import {
   currentLyricMergeContext as currentMergeContext,
   isLyricMergeEnabled,
@@ -1378,6 +1440,7 @@ import type { PosterSubject } from '@/types/share';
 import { BUILTIN_FONTS } from '@/types/share';
 import { getImgUrl, secondToMinute } from '@/utils';
 import { formatAudioSegments } from '@/utils/audioFormat';
+import { albumPath, qqArtistPath } from '@/utils/qqDetailRoute';
 import { showShortcutToast } from '@/utils/shortcutToast';
 import { migrateWordCloudSettings } from '@/utils/wordCloudMigration';
 
@@ -1392,6 +1455,19 @@ const { navigateToArtist } = useArtist();
 const message = useMessage();
 const androidNativeAvailable = isAndroidNative();
 const activeTab = ref<'song' | 'control'>('control');
+const songVjOpen = ref(false);
+const songVjButton = ref<HTMLButtonElement>();
+function openSongVj(event: MouseEvent) {
+  songVjOpen.value = true;
+  (event.currentTarget as HTMLElement).closest('.settings-tab-page')?.scrollTo(0, 0);
+}
+function closeSongVj() {
+  songVjOpen.value = false;
+  void nextTick(() => songVjButton.value?.focus());
+}
+watch(activeTab, () => {
+  songVjOpen.value = false;
+});
 const metaphorModelSelection = ref(getMetaphorConfig().model || 'glm-4-flash');
 
 /** 按当前服务商给出模型建议(预设 + 自由输入兜底当前值) */
@@ -1580,7 +1656,7 @@ const settingsTabVelocity = () => {
 const onTabPointerDown = (event: PointerEvent) => {
   if (!event.isPrimary || !isSettingsTabSwipeTarget(event.target)) return;
   // 子页打开时禁用 tab 横滑：先退子页再切 tab
-  if (controlSubPage.value) return;
+  if (activeTab.value === 'song' ? songVjOpen.value : controlSubPage.value) return;
   settingsTabPointerId = event.pointerId;
   settingsTabStartX = event.clientX;
   settingsTabStartY = event.clientY;
@@ -1643,7 +1719,13 @@ const finishTabPointer = (event: PointerEvent, cancelled = false) => {
 
 const onTabPointerUp = (event: PointerEvent) => finishTabPointer(event);
 const onTabPointerCancel = (event: PointerEvent) => finishTabPointer(event, true);
-const currentSong = computed(() => playMusic.value || null);
+const currentSong = computed(() => (playMusic.value?.id ? playMusic.value : null));
+watch(
+  () => currentSong.value?.id,
+  () => {
+    songVjOpen.value = false;
+  }
+);
 const currentMergeEnabled = computed(
   () =>
     !!currentMergeContext.value &&
@@ -1834,7 +1916,9 @@ function openCurrentArtist() {
   if (!currentArtistId.value) return;
   playerStore.setFullLyricsVisible(false);
   playerStore.setMusicFull(false);
-  navigateToArtist(Number(currentArtistId.value));
+  if (currentSong.value?.platform === 'qq') {
+    void router.push(qqArtistPath(currentArtistId.value, currentArtists.value[0]?.name));
+  } else navigateToArtist(Number(currentArtistId.value));
   close();
 }
 
@@ -1843,6 +1927,11 @@ function openCurrentAlbum() {
   if (!album?.id || !album?.name) return;
   playerStore.setFullLyricsVisible(false);
   playerStore.setMusicFull(false);
+  if (currentSong.value?.platform === 'qq') {
+    void router.push(albumPath(album.id, 'qq'));
+    close();
+    return;
+  }
   navigateToMusicList(router, {
     id: album.id,
     type: 'album',
@@ -2361,7 +2450,7 @@ function persistLyricConfig(next: LyricConfig) {
       latest = {};
     }
     try {
-      localStorage.setItem('music-full-config', JSON.stringify({ ...latest, ...next }));
+      localStorage.setItem('music-full-config', JSON.stringify(mergeStoredLyricConfig(next)));
     } catch (serializeError) {
       // 整快照序列化失败（循环引用等）：降级为仅写 playerStyle，保证样式切换永不失效
       console.error('[PlayerSettings] 快照序列化失败，降级写入 playerStyle:', serializeError);
@@ -2503,6 +2592,12 @@ const playerStyles = computed<
     label: tr('player.styles.impact', '冲击'),
     icon: 'ri-flashlight-line',
     color: '#789cca'
+  },
+  {
+    key: 'flashLyrics' as const,
+    label: tr('player.styles.flashLyrics', '快闪歌词'),
+    icon: 'ri-contrast-2-line',
+    color: '#b68783'
   },
   {
     key: 'smoke' as const,
@@ -2781,8 +2876,9 @@ const props = withDefaults(
   defineProps<{
     visible: boolean;
     embedded?: boolean;
+    initialTab?: 'song' | 'control';
   }>(),
-  { embedded: false }
+  { embedded: false, initialTab: 'control' }
 );
 
 const emit = defineEmits<{
@@ -2795,8 +2891,9 @@ watch(
   () => props.visible,
   (visible) => {
     if (visible) {
+      activeTab.value = props.initialTab;
       void loadMetaphorModels();
-    }
+    } else songVjOpen.value = false;
   },
   { immediate: true }
 );
@@ -2941,8 +3038,11 @@ onMounted(() => {
   unregisterSubpageBack = registerMobileBackLayer({
     id: 'player-settings-subpage',
     priority: 630,
-    isActive: () => Boolean(props.visible && controlSubPage.value),
-    onBack: closeControlModule
+    isActive: () =>
+      Boolean(
+        props.visible && (activeTab.value === 'song' ? songVjOpen.value : controlSubPage.value)
+      ),
+    onBack: () => (activeTab.value === 'song' ? closeSongVj() : closeControlModule())
   });
 });
 

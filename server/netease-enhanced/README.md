@@ -2,7 +2,7 @@
 
 网易云请求统一发往网关的 `/netease-enhanced` 路径，网关地址由 `VITE_MUSIC_GATEWAY` 配置。
 
-Enhanced 固定为 `@neteasecloudmusicapienhanced/api@4.41.1`，以独立 systemd 服务监听 `127.0.0.1:3051`，通过 `/zephyrus/api/netease-enhanced/` 反代。歌曲取链沿用已验证的 `randomCNIP=true`；会员、版权及试听限制仍由网易云决定，不保证消除风控。
+Enhanced 固定为 `@neteasecloudmusicapienhanced/api@4.42.0`，以独立 systemd 服务监听 `127.0.0.1:3051`，通过 `/zephyrus/api/netease-enhanced/` 反代。歌曲取链沿用已验证的 `randomCNIP=true`；会员、版权及试听限制仍由网易云决定，不保证消除风控。
 
 服务将设备身份、匿名会话和 xeapi 公钥保存于 `/var/lib/zephyrus-netease-enhanced`，不与原网关共用临时文件。不记录上游完整 URL、Cookie 或请求参数。仓库忽略本地 `.state`，不要提交运行状态。
 

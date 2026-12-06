@@ -18,10 +18,10 @@
         :description="t('settings.playback.autoPlayDesc')"
         mode="direct"
       >
-        <n-switch v-model:value="setData.autoPlay">
-          <template #checked>{{ t('common.on') }}</template>
-          <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        <settings-capsule
+          v-model="setData.autoPlay"
+          :aria-label="t('settings.playback.autoPlay')"
+        />
       </setting-item>
 
       <setting-item
@@ -29,10 +29,10 @@
         :description="t('settings.playback.autoMatchNeteaseDesc')"
         mode="direct"
       >
-        <n-switch v-model:value="setData.autoMatchNetease">
-          <template #checked>{{ t('common.on') }}</template>
-          <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        <settings-capsule
+          v-model="setData.autoMatchNetease"
+          :aria-label="t('settings.playback.autoMatchNetease')"
+        />
       </setting-item>
 
       <setting-item
@@ -46,15 +46,12 @@
             <span v-if="!canReport">{{ t('settings.playback.neteasePlaybackReportLogin') }}</span>
           </span>
         </template>
-        <n-switch
-          v-model:value="setData.neteasePlaybackReport"
+        <settings-capsule
+          v-model="setData.neteasePlaybackReport"
           :disabled="!canReport && !setData.neteasePlaybackReport"
           :aria-label="t('settings.playback.neteasePlaybackReport')"
           aria-describedby="netease-playback-report-description"
-        >
-          <template #checked>{{ t('common.on') }}</template>
-          <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        />
       </setting-item>
     </setting-section>
 
@@ -74,6 +71,7 @@ import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import IosAudioProtectionSettings from '@/components/settings/IosAudioProtectionSettings.vue';
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import SmartMixSettings from '@/components/settings/SmartMixSettings.vue';
 import { useNeteaseReportAccount } from '@/services/neteasePlaybackReporter';
 

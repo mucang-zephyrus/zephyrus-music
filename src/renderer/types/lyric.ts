@@ -1,4 +1,4 @@
-import { DEFAULT_LYRIC_CREDIT_KEYWORDS } from '@/utils/lyricCredits';
+import { DEFAULT_LYRIC_CREDIT_KEYWORDS, type LyricCreditConfig } from '@/utils/lyricCredits';
 
 import type { MobilePlayerStyleKey, PlayerStyleCustomConfig } from './playerStyle';
 
@@ -172,9 +172,7 @@ export function normalizeStatusBarLyricConfig(
   };
 }
 
-export interface LyricConfig {
-  hideIntroOutroCredits: boolean;
-  lyricCreditKeywords: string[];
+export interface LyricConfig extends LyricCreditConfig {
   hideCover: boolean;
   centerLyrics: boolean;
   lyricAlignment: LyricAlignment;
@@ -197,6 +195,8 @@ export interface LyricConfig {
   translationEngine?: 'none' | 'opencc';
   hideMiniPlayBar: boolean;
   alwaysShowPlayerControls: boolean;
+  /** 横屏时自动隐藏仅收起歌曲信息，保留进度条；缺省视为关闭 */
+  landscapeAlwaysShowProgress: boolean;
   /** DSP 自动高潮分析（第四优先级数据源），缺省视为开启 */
   autoClimaxAnalysis: boolean;
   hideLyrics: boolean;
@@ -251,6 +251,8 @@ export interface LyricConfig {
 export const DEFAULT_LYRIC_CONFIG: LyricConfig = {
   hideIntroOutroCredits: false,
   lyricCreditKeywords: [...DEFAULT_LYRIC_CREDIT_KEYWORDS],
+  lyricPunctuationMode: 'keep',
+  removeLyricParentheticals: false,
   hideCover: false,
   centerLyrics: false,
   lyricAlignment: 'left',
@@ -272,6 +274,7 @@ export const DEFAULT_LYRIC_CONFIG: LyricConfig = {
   hidePlayBar: true,
   hideMiniPlayBar: false,
   alwaysShowPlayerControls: false,
+  landscapeAlwaysShowProgress: false,
   autoClimaxAnalysis: true,
   hideLyrics: false,
   contentWidth: 75, // 默认100%宽度

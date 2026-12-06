@@ -1122,7 +1122,7 @@ public class NativeBridge {
                 return "";
             }
             byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-            if (bytes.length == 0 || bytes.length > 20 * 1024 * 1024) return "";
+            if (bytes.length == 0 || bytes.length > 30 * 1024 * 1024) return "";
             File directory = new File(activity.getFilesDir(), "status-bar-fonts");
             if (!directory.exists() && !directory.mkdirs()) return "";
             String storedName = System.currentTimeMillis() + "-" + safeName.replaceAll("[^A-Za-z0-9._-]", "_");
@@ -1135,6 +1135,20 @@ public class NativeBridge {
             Log.e("NativeBridge", "installStatusBarLyricFont error", error);
             return "";
         }
+    }
+
+    @JavascriptInterface
+    public boolean hasStatusBarLyricFont(String id) {
+        return id != null && id.matches("[0-9]+-[A-Za-z0-9._-]+") &&
+                new File(new File(activity.getFilesDir(), "status-bar-fonts"), id).isFile();
+    }
+
+    @JavascriptInterface
+    public boolean saveConfigBackup(String name, String encryptedContent) {
+        if (name == null || !name.matches("Zephyrus-config-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.json") ||
+                encryptedContent == null || encryptedContent.length() > 12 * 1024 * 1024) return false;
+        activity.saveConfigBackup(name, encryptedContent);
+        return true;
     }
 
     /** Notifies the WebView after returning from the system overlay-permission page. */

@@ -12,7 +12,6 @@
       ref="scrollRef"
       class="lm-scroll"
       :class="{ 'is-embedded': embedded }"
-      @scroll.passive="onScroll"
     >
       <glow-tabs
         v-if="localMusicStore.musicList.length > 0"
@@ -23,21 +22,21 @@
         class="tab-bar-glow"
       />
 
-      <!-- 网页版:本地文件导入(会话级,免扫描) -->
+      <!-- 网页版:本地文件导入(免扫描) -->
       <div v-if="isWebBrowser" class="web-import-bar">
         <button class="web-import-btn" @click="audioFileInput?.click()">
           <i class="ri-upload-2-line" />
           导入音乐文件
         </button>
         <button
-          v-if="sessionFiles.size > 0"
+          v-if="webFileIds.length > 0"
           class="web-import-btn web-import-btn--ghost"
           :disabled="reparseBusy"
-          @click="reparseSessionFiles"
+          @click="reparseWebFiles"
         >
           <i :class="reparseBusy ? 'ri-loader-4-line animate-spin' : 'ri-refresh-line'" />
           {{
-            reparseBusy ? `重新解析中 ${reparseProgress}/${sessionFiles.size}` : '重新解析元数据'
+            reparseBusy ? `重新解析中 ${reparseProgress}/${webFileIds.length}` : '重新解析元数据'
           }}
         </button>
         <input
@@ -80,14 +79,17 @@
             <i class="ri-search-line" />
             <p>{{ t('localMusic.search') }}</p>
           </div>
-          <div v-else class="song-list">
+          <div v-else ref="songListEl" class="song-list">
+            <div class="window-spacer" :style="{ height: `${listWindow.padTop}px` }" />
             <song-item
-              v-for="(item, index) in displayedSongResults"
+              v-for="(item, index) in visibleSongResults"
               :key="item.id"
               :item="item"
-              :index="index"
+              :index="listWindow.start + index"
+              :data-local-row="item.id"
               @play="handlePlaySong"
             />
+            <div class="window-spacer" :style="{ height: `${listWindow.padBottom}px` }" />
             <div class="bottom-spacer" />
           </div>
         </template>
@@ -119,7 +121,13 @@
               @click="enterDetailView('album', album.name)"
             >
               <div class="album-cover">
-                <img v-if="album.cover" :src="album.cover" :alt="album.name" />
+                <img
+                  v-if="album.cover"
+                  :src="album.cover"
+                  :alt="album.name"
+                  loading="lazy"
+                  decoding="async"
+                />
                 <i v-else class="ri-disc-line" />
               </div>
               <p class="album-name">{{ album.name }}</p>
@@ -197,8 +205,18 @@
 </template>
 
 <script setup lang="ts">
+import { useWindowSize } from '@vueuse/core';
 import { createDiscreteApi } from 'naive-ui';
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  getCurrentInstance,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -215,7 +233,7 @@ import { useLocalMusicStore } from '@/store/modules/localMusic';
 import { usePlayerStore } from '@/store/modules/player';
 import type { LocalMusicEntry } from '@/types/localMusic';
 import type { SongResult } from '@/types/music';
-import { parseAudioFileMetadata } from '@/utils/audioMetadata';
+import { computeListWindow } from '@/utils/listWindow';
 import type { SortKey } from '@/utils/localMusicUtils';
 import { filterByKeyword, sortMusicList, toSongResult } from '@/utils/localMusicUtils';
 
@@ -231,74 +249,29 @@ const playerStore = usePlayerStore();
 // ==================== Platform detection ====================
 const isMobileNative = true;
 // ==================== 网页版:本地音频文件导入 + 拖拽 ====================
-// 会话级能力(blob URL 刷新失效):条目入 IndexedDB 但标记 fileUrl,
-// 播放走 blob URL;刷新后这些条目自动清除
 const isWebBrowser = typeof window !== 'undefined' && !(window as any).AndroidNative;
 const dropActive = ref(false);
 const audioFileInput = ref<HTMLInputElement | null>(null);
-const sessionFiles = ref<Set<string>>(new Set());
-
+const webFileIds = computed(() =>
+  localMusicStore.musicList.filter((entry) => entry.fileUrl).map((entry) => entry.id)
+);
 const AUDIO_EXT_RE = /\.(mp3|flac|wav|ogg|m4a|aac|opus|wma|ape)$/i;
-
-// 会话条目 id → 原始 File 映射:供「重新解析」再次读取(刷新后失效)
-const sessionFileRefs = new Map<string, File>();
-
-/** 把本地文件加入列表并返回 SongResult(会话级 blob URL,全格式元数据解析) */
-async function importAudioFile(file: File): Promise<SongResult | null> {
-  if (!AUDIO_EXT_RE.test(file.name)) return null;
-  const entry = await buildSessionEntry(file);
-  await localMusicStore.applyEntryMetadata(JSON.stringify(entry));
-  sessionFiles.value.add(entry.id);
-  sessionFileRefs.set(entry.id, file);
-  const song = toSongResult(entry);
-  // blob 直链:绕过 playerCore 的 local:// 改写,网页版可直接播放
-  song.playMusicUrl = entry.fileUrl;
-  return song;
-}
-
-async function buildSessionEntry(file: File) {
-  const meta = await parseAudioFileMetadata(file);
-  const filePath = `web-session://${file.name}`;
-  const entry: any = {
-    id: `web_${file.name}_${file.size}`,
-    filePath,
-    title: meta.title || file.name.replace(/\.[^.]+$/, ''),
-    artist: meta.artist,
-    album: meta.album,
-    duration: meta.duration,
-    cover: meta.cover,
-    lyrics: meta.lyrics,
-    fileSize: file.size,
-    modifiedTime: file.lastModified,
-    fileUrl: URL.createObjectURL(file),
-    isSession: true
-  };
-  return entry;
-}
-
-// ── 重新解析:对会话条目用当前版本解析器重建元数据(旧导入的补歌词/封面) ──
 const reparseBusy = ref(false);
 const reparseProgress = ref(0);
-async function reparseSessionFiles() {
+async function reparseWebFiles() {
   if (reparseBusy.value) return;
-  const ids = [...sessionFiles.value].filter((id) => sessionFileRefs.has(id));
-  if (!ids.length) {
-    message.warning('本会话没有可重新解析的文件(刷新后需重新导入)');
-    return;
-  }
+  const ids = [...webFileIds.value];
   reparseBusy.value = true;
   reparseProgress.value = 0;
   try {
     for (const id of ids) {
-      const file = sessionFileRefs.get(id)!;
-      const entry = await buildSessionEntry(file);
-      entry.id = id;
-      entry.fileUrl =
-        localMusicStore.musicList.find((it: any) => it.id === id)?.fileUrl || entry.fileUrl;
-      await localMusicStore.applyEntryMetadata(JSON.stringify(entry));
+      await localMusicStore.reparseWebFile(id);
       reparseProgress.value++;
     }
     message.success(`已重新解析 ${ids.length} 个文件`);
+  } catch (error) {
+    console.error('重新解析元数据失败', error);
+    message.error('重新解析中断，已导入的歌曲仍保留');
   } finally {
     reparseBusy.value = false;
   }
@@ -313,35 +286,35 @@ const onDragOver = (e: DragEvent) => {
 const onDrop = async (e: DragEvent) => {
   dropActive.value = false;
   if (!isWebBrowser) return;
-  const files = [...(e.dataTransfer?.files || [])].filter((f) => AUDIO_EXT_RE.test(f.name));
-  if (!files.length) return;
-  const imported: SongResult[] = [];
-  for (const file of files) {
-    const song = await importAudioFile(file);
-    if (song) imported.push(song);
-  }
-  if (imported.length) {
-    message.success(`已导入 ${imported.length} 个音频文件`);
-    playerStore.setPlayList(imported);
-    void playerStore.setPlay(imported[0]);
-  }
+  await importFiles([...(e.dataTransfer?.files || [])]);
 };
 
 const onAudioFilePick = async (event: Event) => {
   const input = event.target as HTMLInputElement;
-  const files = [...(input.files || [])].filter((f) => AUDIO_EXT_RE.test(f.name));
+  const files = [...(input.files || [])];
   input.value = '';
+  await importFiles(files);
+};
+
+async function importFiles(files: File[]) {
   const imported: SongResult[] = [];
-  for (const file of files) {
-    const song = await importAudioFile(file);
-    if (song) imported.push(song);
+  const failed: string[] = [];
+  for (const file of files.filter((file) => AUDIO_EXT_RE.test(file.name))) {
+    try {
+      imported.push(toSongResult(await localMusicStore.saveWebFile(file)));
+    } catch (error) {
+      console.error('保存本地音频失败', file.name, error);
+      failed.push(file.name);
+    }
   }
+  if (failed.length)
+    message.error(`${failed.length} 个文件未能保存（${failed[0]}），请检查浏览器可用空间后重试`);
   if (imported.length) {
     message.success(`已导入 ${imported.length} 个音频文件`);
     playerStore.setPlayList(imported);
     void playerStore.setPlay(imported[0]);
   }
-};
+}
 const { embedded } = withDefaults(defineProps<{ embedded?: boolean }>(), {
   embedded: false
 });
@@ -419,7 +392,7 @@ const syncTopbarActions = () => {
   registerMobileTopbarAction({
     id: `${topbarActionPrefix}-refresh`,
     routePath: route.path,
-    label: t('localMusic.scanComplete'),
+    label: t('localMusic.rescan'),
     icon: 'ri-refresh-line',
     run: () => void handleScan()
   });
@@ -441,17 +414,63 @@ const filteredList = computed<LocalMusicEntry[]>(() => {
 
 const displayedList = computed<LocalMusicEntry[]>(() => filteredList.value);
 
-const displayedSongResults = computed<SongResult[]>(() => {
-  return displayedList.value.map((entry: any) => {
-    const song = toSongResult(entry);
-    // 网页版会话导入条目:blob URL 仅本会话有效
-    if (entry.isSession && entry.fileUrl) {
-      song.playMusicUrl = entry.fileUrl;
-      song.expiredAt = Date.now() + 365 * 24 * 3600 * 1000;
+const displayedSongResults = computed(() => displayedList.value.map(toSongResult));
+
+// ==================== 窗口化渲染 ====================
+// 千首级曲库整表渲染会拖慢扫描期间的 250ms 节流刷新与首开，只渲染视口附近行。
+// 行高按真实渲染量测（有无专辑名行不同），未量测行用估算值兜底。
+const songListEl = ref<HTMLElement | null>(null);
+const listScrollTop = ref(0);
+// 窗口化的视口高度取实际滚动容器（嵌入模式下是外层 /list 的 pager，而非本页 .lm-scroll）
+const listViewportHeight = ref(0);
+const viewport = useWindowSize();
+const rowHeights = reactive(new Map<string, number>());
+
+const listWindow = computed(() =>
+  computeListWindow(
+    displayedList.value.map((entry) => rowHeights.get(entry.id)),
+    listScrollTop.value,
+    listViewportHeight.value || viewport.height.value,
+    6
+  )
+);
+
+const visibleSongResults = computed(() =>
+  displayedSongResults.value.slice(listWindow.value.start, listWindow.value.end)
+);
+
+let rowObserver: ResizeObserver | null = null;
+const observedRows = new Set<Element>();
+
+function measureRow(entry: ResizeObserverEntry) {
+  const id = (entry.target as HTMLElement).dataset.localRow;
+  if (!id) return;
+  const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+  if (height > 0) rowHeights.set(id, height);
+}
+
+function syncRowObservation() {
+  if (!rowObserver || !songListEl.value) return;
+  const seen = new Set<Element>();
+  for (const child of Array.from(songListEl.value.children)) {
+    if (child.classList.contains('window-spacer') || child.classList.contains('bottom-spacer')) {
+      continue;
     }
-    return song;
-  });
-});
+    seen.add(child);
+    if (!observedRows.has(child)) {
+      observedRows.add(child);
+      rowObserver.observe(child);
+    }
+  }
+  for (const el of Array.from(observedRows)) {
+    if (!seen.has(el)) {
+      observedRows.delete(el);
+      rowObserver.unobserve(el);
+    }
+  }
+}
+
+watch(listWindow, syncRowObservation, { flush: 'post' });
 
 const artistList = computed<{ name: string; count: number }[]>(() => {
   const map = new Map<string, number>();
@@ -493,10 +512,51 @@ const albumList = computed<{ name: string; artist: string; cover: string | null;
 );
 
 // ==================== Mobile scroll handler ====================
-const onScroll = () => {
-  if (!isMobileNative || !scrollRef.value) return;
-  isCompact.value = scrollRef.value.scrollTop > 10;
-};
+// 嵌入（/list）模式下 .lm-scroll 不滚动，真正滚动的是外层 pager：
+// 自动探测最近的可滚动祖先并绑定监听，独立路由时探测到的就是 .lm-scroll 自身
+const listScrollEl = ref<HTMLElement | null>(null);
+
+function findScrollSource(): HTMLElement | null {
+  let el: HTMLElement | null = scrollRef.value;
+  while (el) {
+    const overflowY = getComputedStyle(el).overflowY;
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      el.scrollHeight > el.clientHeight + 10
+    ) {
+      return el;
+    }
+    el = el.parentElement;
+  }
+  return scrollRef.value;
+}
+
+function onListScroll() {
+  const el = listScrollEl.value;
+  if (!el) return;
+  listScrollTop.value = el.scrollTop;
+  isCompact.value = listScrollTop.value > 10;
+}
+
+function bindScrollSource() {
+  const next = findScrollSource();
+  if (next !== listScrollEl.value) {
+    if (listScrollEl.value) listScrollEl.value.removeEventListener('scroll', onListScroll);
+    listScrollEl.value = next;
+    next?.addEventListener('scroll', onListScroll, { passive: true });
+  }
+  if (next) {
+    listViewportHeight.value = next.clientHeight;
+    listScrollTop.value = next.scrollTop;
+    isCompact.value = listScrollTop.value > 10;
+  }
+}
+
+watch(
+  [() => localMusicStore.musicList.length, viewport.width, activeTab],
+  () => void nextTick(bindScrollSource),
+  { flush: 'post' }
+);
 
 // ==================== Watchers ====================
 watch(activeTab, () => {
@@ -555,6 +615,14 @@ async function handlePlaySong(song: SongResult): Promise<void> {
 onMounted(async () => {
   if (!isMobileNative) return;
   syncTopbarActions();
+  // 行高量测：观察当前渲染的行，配合 watch(listWindow) 随窗口换行重挂
+  rowObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) measureRow(entry);
+  });
+  syncRowObservation();
+  // 布局稳定后再绑定滚动容器（嵌入模式的 pager 需要内容撑开才可探测）
+  void nextTick(bindScrollSource);
+  setTimeout(bindScrollSource, 600);
   try {
     await localMusicStore.restoreLibrary();
     syncTopbarActions();
@@ -565,6 +633,11 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  rowObserver?.disconnect();
+  rowObserver = null;
+  observedRows.clear();
+  if (listScrollEl.value) listScrollEl.value.removeEventListener('scroll', onListScroll);
+  listScrollEl.value = null;
   unregisterMobileTopbarAction(`${topbarActionPrefix}-scan`);
   unregisterMobileTopbarAction(`${topbarActionPrefix}-folders`);
   unregisterMobileTopbarAction(`${topbarActionPrefix}-refresh`);
@@ -829,6 +902,11 @@ $smooth: cubic-bezier(0.32, 0.72, 0, 1);
 .song-list {
   display: flex;
   flex-direction: column;
+}
+
+/* 窗口化渲染的上下占位块（高度由脚本按未渲染行的累计高度写入） */
+.window-spacer {
+  flex: 0 0 auto;
 }
 
 /* Artist grid */

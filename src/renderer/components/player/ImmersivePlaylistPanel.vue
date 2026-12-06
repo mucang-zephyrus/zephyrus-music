@@ -98,6 +98,7 @@ import { usePlayerStore } from '@/store/modules/player';
 import { usePlaylistStore } from '@/store/modules/playlist';
 import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
+import { albumPath, qqArtistPath } from '@/utils/qqDetailRoute';
 
 const ROW_H = 64;
 
@@ -360,9 +361,9 @@ function handleMenuAction(id: string) {
       const artistId = (song.ar || song.artists || [])?.[0]?.id;
       if (artistId !== undefined && artistId !== null) {
         playerStore.setMusicFull(false);
-        navigateToArtist(Number(artistId), {
-          name: (song.ar || song.artists || [])?.[0]?.name || ''
-        });
+        const name = (song.ar || song.artists || [])?.[0]?.name || '';
+        if (song.platform === 'qq') navigate(qqArtistPath(artistId, name));
+        else navigateToArtist(Number(artistId), { name });
       }
       break;
     }
@@ -370,7 +371,7 @@ function handleMenuAction(id: string) {
       playerStore.setMusicFull(false);
       const albumId = song.al?.id ?? song.album?.id;
       const albumName = song.al?.name ?? song.album?.name;
-      if (albumId && albumId !== -1) navigate(`/music-list/${albumId}?type=album`);
+      if (albumId && albumId !== -1) navigate(albumPath(albumId, song.platform));
       else if (albumName)
         navigate(`/music-list/${encodeURIComponent(albumName)}?type=server-album`);
       break;

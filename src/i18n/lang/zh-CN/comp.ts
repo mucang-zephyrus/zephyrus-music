@@ -1,4 +1,18 @@
 export default {
+  agreement: {
+    title: '用户协议',
+    read: '请阅读用户协议。',
+    exit: '不同意并退出',
+    decline: '不同意',
+    accept: '同意并进入',
+    closeTab: '您可以关闭此标签页退出。'
+  },
+  trialPlayback: {
+    title: '试听版本',
+    description: '当前播放的是试听版本，登录即可听完整版。',
+    keepListening: '继续试听',
+    login: '去登录'
+  },
   smartLyricMerge: {
     legacySnapshot: '当前保留的是旧版歌词快照，取得原始歌词后才会启用智能处理。',
     notice: '该歌词运用了智能翻译合并算法，如有错误，点此处反馈',
@@ -68,6 +82,11 @@ export default {
   update: {
     title: '发现新版本',
     currentVersion: '当前版本',
+    brandNew: '全新版本',
+    welcomeTitle: '您已更新至',
+    whatsNew: '新功能',
+    done: '完成',
+    viewTesters: '更新鸣谢',
     cancel: '暂不更新',
     checking: '检查更新中...',
     prepareDownload: '准备下载...',

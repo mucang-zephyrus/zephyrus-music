@@ -19,6 +19,7 @@ const ORIGINAL_STYLE_BACKGROUNDS: Record<string, string> = {
   wordCloud: '#101215',
   dotMatrix: '#ffffff',
   impact: '#050911',
+  flashLyrics: '#151616',
   frenzy: '#f5f5f5',
   eerie: '',
   neon: '#1a1814',
@@ -168,6 +169,7 @@ export function usePlayerStyleAppearance(styleKey: MobilePlayerStyleKey) {
     '--player-style-font-family':
       selectedFontFamily.value || 'var(--player-style-resolved-font, inherit)',
     '--player-style-font-weight': String(config.value.fontWeight || 600),
+    'font-synthesis-weight': config.value.customFontFamily ? 'none' : 'auto',
     '--player-style-drop-font-weight': String(
       isCustom.value ? config.value.wordDropFontWeight || 900 : 900
     ),

@@ -25,6 +25,53 @@
       </button>
     </div>
 
+    <div v-if="styleKey === 'flashLyrics'" class="panel-content">
+      <div class="setting-row">
+        <span>{{ tr('player.flashLyrics.reduceMotion', '减少动态效果') }}</span>
+        <settings-capsule
+          :model-value="local.flashReduceMotion === true"
+          :aria-label="tr('player.flashLyrics.reduceMotion', '减少动态效果')"
+          @update:model-value="local.flashReduceMotion = $event"
+        />
+      </div>
+      <div class="setting-row">
+        <span>{{ tr('player.flashLyrics.wholeLine', '强制显示整行歌词') }}</span>
+        <settings-capsule
+          :model-value="local.flashWholeLine === true"
+          :aria-label="tr('player.flashLyrics.wholeLine', '强制显示整行歌词')"
+          @update:model-value="local.flashWholeLine = $event"
+        />
+      </div>
+      <div class="setting-row climax-sync-row">
+        <span>{{ tr('player.flashLyrics.climaxJumpSync', '高潮跳变同步') }}</span>
+        <div class="segmented-control climax-sync-control">
+          <button
+            v-for="option in climaxSyncOptions"
+            :key="option.value"
+            type="button"
+            :class="{ active: (local.climaxJumpSync || 'random') === option.value }"
+            @click="local.climaxJumpSync = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </div>
+      <div class="setting-row climax-sync-row">
+        <span>{{ tr('player.flashLyrics.shaderTint', '背景染色') }}</span>
+        <div class="segmented-control climax-sync-control">
+          <button
+            v-for="option in shaderTintOptions"
+            :key="option.value"
+            type="button"
+            :class="{ active: (local.shaderTint || 'default') === option.value }"
+            @click="local.shaderTint = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="local.mode === 'custom'" class="panel-content">
       <div class="section-label">{{ tr('player.styleCustomization.appearance', '外观') }}</div>
 
@@ -63,7 +110,15 @@
             default-label="样式默认"
             @select="selectBuiltinFont"
           />
-          <button type="button" class="command-button icon-command" @click="importFont">
+          <button
+            type="button"
+            class="command-button icon-command"
+            :disabled="fontImportBusy"
+            :aria-busy="fontImportBusy"
+            :aria-label="tr('player.styleCustomization.importFont', '导入字体')"
+            :title="local.customFontName"
+            @click="importFont"
+          >
             <i class="ri-upload-2-line"></i>
             <span>{{
               local.customFontName || tr('player.styleCustomization.importFont', '导入')
@@ -71,18 +126,25 @@
           </button>
         </div>
       </div>
+      <p v-if="fontImportError" class="font-import-error" role="alert">{{ fontImportError }}</p>
 
-      <label v-if="customFontSelected" class="range-row">
-        <span
-          >{{ tr('player.styleCustomization.fontWeight', '字体粗细') }} {{ local.fontWeight }}</span
-        >
-        <input v-model.number="local.fontWeight" type="range" min="100" max="900" step="50" />
+      <label v-if="fontWeightRange" class="range-row">
+        <span>{{ tr('player.styleCustomization.fontWeight', '字体粗细') }} {{ fontWeight }}</span>
+        <input v-model.number="fontWeight" type="range" v-bind="fontWeightRange" />
       </label>
+      <div v-else-if="importedFont" class="setting-row">
+        <span>{{ tr('player.styleCustomization.fontWeight', '字体粗细') }}</span>
+        <span>{{ tr('player.styleCustomization.fixedFontWeight', '固定字重') }}</span>
+      </div>
 
       <template v-if="styleKey === 'impact'">
         <label class="setting-row">
           <span>{{ tr('player.impact.rough', '粗糙化边缘') }}</span>
-          <input v-model="local.impactRough" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactRough === true"
+            @update:model-value="local.impactRough = $event"
+            :aria-label="tr('player.impact.rough', '粗糙化边缘')"
+          />
         </label>
         <label class="range-row">
           <span
@@ -92,11 +154,19 @@
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.reactiveDistress', '整句纹理随音乐变化') }}</span>
-          <input v-model="local.impactReactiveDistress" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactReactiveDistress === true"
+            @update:model-value="local.impactReactiveDistress = $event"
+            :aria-label="tr('player.impact.reactiveDistress', '整句纹理随音乐变化')"
+          />
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.jitter', '歌词抖动') }}</span>
-          <input v-model="local.impactJitter" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactJitter === true"
+            @update:model-value="local.impactJitter = $event"
+            :aria-label="tr('player.impact.jitter', '歌词抖动')"
+          />
         </label>
         <label class="range-row">
           <span
@@ -126,19 +196,35 @@
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.fill', '歌词填满屏幕') }}</span>
-          <input v-model="local.impactFill" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactFill === true"
+            @update:model-value="local.impactFill = $event"
+            :aria-label="tr('player.impact.fill', '歌词填满屏幕')"
+          />
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.uppercase', '英文强制全部大写') }}</span>
-          <input v-model="local.impactUppercase" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactUppercase === true"
+            @update:model-value="local.impactUppercase = $event"
+            :aria-label="tr('player.impact.uppercase', '英文强制全部大写')"
+          />
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.wholeLine', '强制显示整句歌词') }}</span>
-          <input v-model="local.impactWholeLine" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactWholeLine === true"
+            @update:model-value="local.impactWholeLine = $event"
+            :aria-label="tr('player.impact.wholeLine', '强制显示整句歌词')"
+          />
         </label>
         <label class="setting-row">
           <span>{{ tr('player.impact.swapArtistLanguages', '互换中英文位置') }}</span>
-          <input v-model="local.impactSwapArtistLanguages" type="checkbox" />
+          <settings-capsule
+            :model-value="local.impactSwapArtistLanguages === true"
+            @update:model-value="local.impactSwapArtistLanguages = $event"
+            :aria-label="tr('player.impact.swapArtistLanguages', '互换中英文位置')"
+          />
         </label>
       </template>
       <template v-if="styleKey === 'dotMatrix'">
@@ -163,11 +249,19 @@
         </label>
         <label class="setting-row">
           <span>{{ tr('player.dotMatrix.beat', '鼓点响应') }}</span>
-          <input v-model="local.dotBeat" type="checkbox" />
+          <settings-capsule
+            :model-value="local.dotBeat === true"
+            @update:model-value="local.dotBeat = $event"
+            :aria-label="tr('player.dotMatrix.beat', '鼓点响应')"
+          />
         </label>
         <label class="setting-row">
           <span>{{ tr('player.dotMatrix.wordDrop', '分词砸落') }}</span>
-          <input v-model="local.effectWordDrop" type="checkbox" />
+          <settings-capsule
+            :model-value="local.effectWordDrop === true"
+            @update:model-value="local.effectWordDrop = $event"
+            :aria-label="tr('player.dotMatrix.wordDrop', '分词砸落')"
+          />
         </label>
       </template>
       <template v-if="styleKey === 'wordCloud'">
@@ -576,22 +670,39 @@
           {{ tr('player.styleCustomization.climaxEffects', '高潮效果') }}
         </div>
         <label v-if="styleKey === 'frenzy'" class="setting-row">
-          <span>CRT</span><input v-model="local.effectCrt" type="checkbox" />
+          <span>CRT</span>
+          <settings-capsule
+            :model-value="local.effectCrt === true"
+            @update:model-value="local.effectCrt = $event"
+            aria-label="CRT"
+          />
         </label>
         <label v-if="styleKey === 'error'" class="setting-row">
           <span>{{ tr('player.styleCustomization.errorScanlines', '扫描线') }}</span>
-          <input v-model="local.effectCrt" type="checkbox" />
+          <settings-capsule
+            :model-value="local.effectCrt === true"
+            @update:model-value="local.effectCrt = $event"
+            :aria-label="tr('player.styleCustomization.errorScanlines', '扫描线')"
+          />
         </label>
         <label v-if="styleKey === 'error'" class="setting-row">
           <span>{{ tr('player.styleCustomization.errorEdgeGlow', '高潮边缘光') }}</span>
-          <input v-model="local.errorEdgeGlow" type="checkbox" />
+          <settings-capsule
+            :model-value="local.errorEdgeGlow === true"
+            @update:model-value="local.errorEdgeGlow = $event"
+            :aria-label="tr('player.styleCustomization.errorEdgeGlow', '高潮边缘光')"
+          />
         </label>
         <label
           v-if="styleKey === 'frenzy' || styleKey === 'stage' || styleKey === 'error'"
           class="setting-row"
         >
           <span>{{ tr('player.styleCustomization.lyricRecolor', '歌词变色') }}</span>
-          <input v-model="local.effectLyricColor" type="checkbox" />
+          <settings-capsule
+            :model-value="local.effectLyricColor === true"
+            @update:model-value="local.effectLyricColor = $event"
+            :aria-label="tr('player.styleCustomization.lyricRecolor', '歌词变色')"
+          />
         </label>
         <div v-if="['frenzy', 'stage', 'smoke'].includes(styleKey)" class="setting-row">
           <span>{{ tr('player.styleCustomization.effectMode', '歌词字效') }}</span>
@@ -732,21 +843,22 @@
             </label>
             <label class="setting-row">
               <span>{{ tr('player.styleCustomization.errorDecorMarks', '歌词装饰符号') }}</span>
-              <input v-model="local.errorDecorMarks" type="checkbox" />
+              <settings-capsule
+                :model-value="local.errorDecorMarks === true"
+                @update:model-value="local.errorDecorMarks = $event"
+                :aria-label="tr('player.styleCustomization.errorDecorMarks', '歌词装饰符号')"
+              />
             </label>
           </template>
-          <label v-if="['frenzy', 'stage', 'smoke'].includes(styleKey)" class="range-row">
+          <label
+            v-if="['frenzy', 'stage', 'smoke'].includes(styleKey) && dropFontWeightRange"
+            class="range-row"
+          >
             <span
               >{{ tr('player.styleCustomization.wordDropFontWeight', '砸下巨字粗细') }}
-              {{ local.wordDropFontWeight }}</span
+              {{ dropFontWeight }}</span
             >
-            <input
-              v-model.number="local.wordDropFontWeight"
-              type="range"
-              min="100"
-              max="900"
-              step="50"
-            />
+            <input v-model.number="dropFontWeight" type="range" v-bind="dropFontWeightRange" />
           </label>
           <template v-if="['frenzy', 'stage'].includes(styleKey)">
             <label class="range-row">
@@ -901,10 +1013,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import MorphingFontSelector from '@/components/share/MorphingFontSelector.vue';
+import { useImportedStyleFont } from '@/composables/useImportedStyleFont';
 import { resolvePlayerStyleConfig } from '@/config/playerStyleConfig';
 import { type PlayerStyleParamDef, STYLE_PARAM_SCHEMA } from '@/config/playerStyleParams';
 import type {
@@ -914,6 +1028,8 @@ import type {
 } from '@/types/playerStyle';
 import { BUILTIN_FONTS } from '@/types/share';
 import { ensureFontLoaded } from '@/utils/fontLoader';
+import { importStyleFont, MAX_STYLE_FONT_BYTES } from '@/utils/importedStyleFont';
+import { resolveStyleFontWeight } from '@/utils/styleFontWeight';
 
 const cloudToggles = [
   { key: 'cloudFocus', label: '聚焦当前句' },
@@ -956,6 +1072,18 @@ watch(
 );
 
 const tr = (key: string, fallback: string) => (te(key) ? t(key) : fallback);
+const climaxSyncOptions = computed<
+  Array<{ value: 'random' | 'bpm' | 'beat' | 'energy'; label: string }>
+>(() => [
+  { value: 'random', label: tr('player.flashLyrics.jumpSyncRandom', '随机') },
+  { value: 'bpm', label: tr('player.flashLyrics.jumpSyncBpm', '卡BPM') },
+  { value: 'beat', label: tr('player.flashLyrics.jumpSyncBeat', '卡鼓点') },
+  { value: 'energy', label: tr('player.flashLyrics.jumpSyncEnergy', '卡能量') }
+]);
+const shaderTintOptions = computed<Array<{ value: 'default' | 'song'; label: string }>>(() => [
+  { value: 'default', label: tr('player.flashLyrics.tintDefault', '默认') },
+  { value: 'song', label: tr('player.flashLyrics.tintSong', '跟随歌曲') }
+]);
 const modeOptions = computed<Array<{ value: PlayerStyleMode; label: string }>>(() => [
   { value: 'original', label: tr('player.styleCustomization.original', '原始设置') },
   { value: 'custom', label: tr('player.styleCustomization.custom', '自定义设置') }
@@ -1025,8 +1153,64 @@ const paramGroups = computed(() => {
   }
   return groups;
 });
-const customFontSelected = computed(() =>
-  Boolean(local.value.builtinFontId || local.value.customFontData)
+const importedFontSelected = computed(() =>
+  Boolean(
+    local.value.customFontFamily && (local.value.customFontAssetId || local.value.customFontData)
+  )
+);
+const importedFont = useImportedStyleFont(() => local.value);
+const importedWeightRange = computed(() => {
+  const weight = importedFont.value?.weight;
+  return weight && weight.min < weight.max
+    ? {
+        min: weight.min,
+        max: weight.max,
+        step:
+          Number.isInteger(weight.min) &&
+          Number.isInteger(weight.max) &&
+          Number.isInteger(weight.default)
+            ? 1
+            : 'any'
+      }
+    : undefined;
+});
+const standardWeightRange = { min: 100, max: 900, step: 50 };
+const fontWeightRange = computed(() =>
+  importedFontSelected.value
+    ? importedWeightRange.value
+    : local.value.builtinFontId
+      ? standardWeightRange
+      : undefined
+);
+const dropFontWeightRange = computed(() =>
+  importedFontSelected.value ? importedWeightRange.value : standardWeightRange
+);
+const fontWeight = computed({
+  get: () => resolveStyleFontWeight(local.value.fontWeight ?? 600, importedFont.value?.weight),
+  set: (weight: number) => {
+    local.value.fontWeight = weight;
+  }
+});
+const dropFontWeight = computed({
+  get: () =>
+    resolveStyleFontWeight(local.value.wordDropFontWeight ?? 900, importedFont.value?.weight),
+  set: (weight: number) => {
+    local.value.wordDropFontWeight = weight;
+  }
+});
+const fontImportBusy = ref(false);
+const fontImportError = ref('');
+let fontImportRequest = 0;
+onBeforeUnmount(() => {
+  fontImportRequest += 1;
+});
+watch(
+  () => local.value.mode,
+  () => {
+    fontImportRequest += 1;
+    fontImportBusy.value = false;
+    fontImportError.value = '';
+  }
 );
 const backgroundInput = ref<HTMLInputElement | null>(null);
 const selectedBuiltinFontName = computed(() => {
@@ -1038,9 +1222,13 @@ const selectedBuiltinFontName = computed(() => {
 });
 
 async function selectBuiltinFont(fontId: string) {
+  fontImportRequest += 1;
+  fontImportBusy.value = false;
+  fontImportError.value = '';
   local.value.builtinFontId = fontId || undefined;
   local.value.customFontFamily = undefined;
   local.value.customFontName = undefined;
+  local.value.customFontAssetId = undefined;
   local.value.customFontData = undefined;
   if (fontId) await ensureFontLoaded(fontId);
 }
@@ -1089,17 +1277,33 @@ function importFont() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.ttf,.otf,.woff,.woff2';
-  input.onchange = (event) => {
+  input.onchange = async (event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file || file.size > 20 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      local.value.builtinFontId = undefined;
-      local.value.customFontName = file.name;
-      local.value.customFontFamily = `ZephyrusStyleFont-${props.styleKey}`;
-      local.value.customFontData = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
+    if (!file) return;
+    fontImportError.value = '';
+    if (file.size > MAX_STYLE_FONT_BYTES) {
+      fontImportError.value = tr(
+        'player.styleCustomization.fontTooLarge',
+        '字体文件不能超过 30 MB'
+      );
+      return;
+    }
+    const request = ++fontImportRequest;
+    fontImportBusy.value = true;
+    try {
+      const font = await importStyleFont(file, props.styleKey);
+      if (request !== fontImportRequest) return;
+      local.value = { ...local.value, ...font, builtinFontId: '', customFontData: undefined };
+    } catch (error) {
+      if (request !== fontImportRequest) return;
+      console.warn('[StyleFont] Import failed:', error);
+      fontImportError.value = tr(
+        'player.styleCustomization.fontImportFailed',
+        '无法导入字体，请检查文件或浏览器存储设置'
+      );
+    } finally {
+      if (request === fontImportRequest) fontImportBusy.value = false;
+    }
   };
   input.click();
 }
@@ -1112,6 +1316,11 @@ function importFont() {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
   color: #fff;
+}
+.font-import-error {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #ffb4a9;
 }
 .panel-heading,
 .setting-row,
@@ -1221,11 +1430,6 @@ function importFont() {
 }
 input[type='range'] {
   width: min(44vw, 180px);
-  accent-color: var(--accent-color, #8b8cff);
-}
-input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
   accent-color: var(--accent-color, #8b8cff);
 }
 .toggle-switch {

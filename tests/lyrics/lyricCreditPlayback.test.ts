@@ -1,5 +1,5 @@
-import { computed, effectScope, nextTick, ref, reactive } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { computed, effectScope, nextTick, reactive,ref } from 'vue';
 
 import type { TtmlLyric } from '@/services/ttmlParser';
 import type { ILyricText } from '@/types/music';
@@ -38,7 +38,7 @@ describe('credit display playback integration', () => {
       nowTime: ref(1),
       nowIndex: ref(0),
       correctionTime: ref(0),
-      playMusic: ref({ id: 'song1', lyric: { format: 'yrc' } })
+      playMusic: ref({ id: 'song1', name: '标题', ar: [{ name: '歌手' }], lyric: { format: 'yrc' } })
     };
     state.store = reactive({
       ttmlLyric: null as TtmlLyric | null,
@@ -100,7 +100,7 @@ describe('credit display playback integration', () => {
       meta: {}
     });
     state.store.currentSource = 'netease:song1';
-    state.store.ttmlLyric = makeTtml(['編曲:甲', '正文', '錄音：乙']);
+    state.store.ttmlLyric = makeTtml(['标题-歌手', '正文', '錄音：乙']);
     await nextTick();
     expect(p.usingTtml.value).toBe(true);
     state.hooks.nowTime.value = 1;

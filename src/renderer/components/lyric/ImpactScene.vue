@@ -1,5 +1,12 @@
 <template>
-  <div ref="surface" class="impact-scene" :class="{ 'impact-controls-visible': controls }">
+  <div
+    ref="surface"
+    class="impact-scene"
+    :class="{
+      'video-background-active': transparentBackground,
+      'impact-controls-visible': controls
+    }"
+  >
     <canvas
       ref="output"
       aria-hidden="true"
@@ -61,6 +68,7 @@ import type { CloudInput } from '@/utils/wordCloud';
 
 const props = defineProps<{
   active: boolean;
+  transparentBackground?: boolean;
   playing: boolean;
   controls: boolean;
   time: number;
@@ -87,9 +95,8 @@ const frame = computed(() => impactFrame(timeline.value, props.time, props.reduc
 const accompaniment = computed(() => buildImpactAccompaniment(props.inputs));
 const activeLyrics = computed(() => impactAccompanimentAt(accompaniment.value, props.time));
 const vocalRanges = computed(() => buildImpactVocalRanges(timeline.value, accompaniment.value));
-const artist = computed(() =>
-  impactArtistCredit(props.artists, props.config.impactSwapArtistLanguages === true)
-);
+const swapArtistLanguages = computed(() => props.config.impactSwapArtistLanguages === true);
+const artist = computed(() => impactArtistCredit(props.artists, swapArtistLanguages.value));
 const scene = computed(() =>
   impactSceneAt(
     vocalRanges.value,
@@ -232,9 +239,7 @@ function drawInk(
   alpha: number,
   outline: boolean,
   row: InkRow,
-  scale = 1,
-  cardOutline = false,
-  inkGrain = staticGrain
+  { scale = 1, cardOutline = false, inkGrain = staticGrain, fill = fillsScreen.value } = {}
 ) {
   const ink = displayText(text);
   const cacheKey = `${key}:${outline}:${ink}:${customInkFont.value || ''}:${inkGrain.variant}:${inkGrain.strength}`;
@@ -258,7 +263,7 @@ function drawInk(
   const maxHeight = row.height;
   let drawWidth = maxWidth;
   let drawHeight = maxHeight;
-  if (!props.config.impactFill) {
+  if (!fill) {
     const fit = Math.min(
       (maxWidth * 0.92) / glyph.width,
       (maxHeight * 0.6) / glyph.height,
@@ -364,34 +369,38 @@ function render() {
   }
   const lightTime = props.reduced ? 0 : props.time;
   const { card, opacity, edgeLight } = scene.value;
-  const paintGlass = (context: CanvasRenderingContext2D) =>
-    drawGlass(context, w, h, palette.value, climaxMix, Math.max(beat, edgeLight), lightTime);
+  const paintGlass = (context: CanvasRenderingContext2D, baseOpacity = 1) =>
+    drawGlass(
+      context,
+      w,
+      h,
+      palette.value,
+      climaxMix,
+      Math.max(beat, edgeLight),
+      lightTime,
+      baseOpacity
+    );
 
   ctx.setTransform(pixelW / w, 0, 0, pixelH / h, 0, 0);
-  paintGlass(ctx);
+  ctx.clearRect(0, 0, w, h);
+  paintGlass(ctx, props.transparentBackground ? 0.18 : 1);
   const rows = lyricRows(centerLyrics.value.length, Boolean(bottomLyrics.value.length));
   if (current && !current.shattered && geometry.value) {
     const { line, landed, active, hitAge } = current;
     ctx.save();
-    if (applyShock(ctx, hitAge, 6)) paintGlass(ctx);
+    if (applyShock(ctx, hitAge, 6)) paintGlass(ctx, props.transparentBackground ? 0 : 1);
     if (!line.words.length) {
       ctx.translate(offset.x, offset.y);
-      drawInk(ctx, line.text, line.key, 1, false, rows[0], 1, false, inkGrain);
+      drawInk(ctx, line.text, line.key, 1, false, rows[0], { inkGrain });
     } else {
       drawImpressions(ctx, line, geometry.value.cracks, landed, hitAge, rows[0], offset);
       if (!props.reduced && active >= landed) {
         ctx.translate(offset.x, offset.y);
         const word = line.words[active];
         const t = clampUnit((props.time - word.begin) / (word.hit - word.begin));
-        drawInk(
-          ctx,
-          word.text,
-          `${line.key}:${active}`,
-          0.3 + t * 0.7,
-          false,
-          rows[0],
-          1 + 1.35 * (1 - t) ** 2
-        );
+        drawInk(ctx, word.text, `${line.key}:${active}`, 0.3 + t * 0.7, false, rows[0], {
+          scale: 1 + 1.35 * (1 - t) ** 2
+        });
       }
     }
     ctx.restore();
@@ -400,18 +409,24 @@ function render() {
       drawInk(ctx, props.title, `${props.songKey}:title`, opacity, false, rows[0]);
     } else if (card === 'artist') {
       const { main, outline } = artist.value;
-      drawInk(ctx, main, `${props.songKey}:artist`, opacity, false, rows[0]);
-      if (outline) {
-        drawInk(
-          ctx,
-          outline,
-          `${props.songKey}:artist:outline`,
-          opacity * 0.58,
-          true,
-          rows[0],
-          0.83,
-          true
-        );
+      if (!outline) {
+        drawInk(ctx, main, `${props.songKey}:artist`, opacity, false, rows[0]);
+      } else {
+        const drawArtistInk = (outlined: boolean, fill: boolean) =>
+          drawInk(
+            ctx,
+            outlined ? outline : main,
+            `${props.songKey}:artist${outlined ? ':outline' : ''}`,
+            outlined ? opacity * 0.58 : opacity,
+            outlined,
+            rows[0],
+            { scale: outlined ? 0.83 : 1, cardOutline: outlined, fill }
+          );
+
+        // Canvas paints the English credit in front in either solid/outline arrangement.
+        const swapped = swapArtistLanguages.value;
+        drawArtistInk(swapped, fillsScreen.value);
+        drawArtistInk(!swapped, false);
       }
     }
   }
@@ -467,7 +482,8 @@ watch(
   () => glyphs.clear()
 );
 watch([width, height, () => props.controls], updateInset, { flush: 'post' });
-watch(() => props.config.customFontData, refreshGlyphs);
+watch(customInkFont, refreshGlyphs);
+watch(() => props.transparentBackground, schedule);
 watch(
   () => props.config.builtinFontId,
   (fontId) => {
@@ -570,5 +586,8 @@ onUnmounted(() => {
 }
 .impact-subtitles p {
   margin: 4px 0;
+}
+.video-background-active {
+  background: transparent;
 }
 </style>

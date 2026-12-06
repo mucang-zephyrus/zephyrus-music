@@ -1,10 +1,53 @@
 export default {
+  configBackup: {
+    title: '設定バックアップ',
+    export: '設定をエクスポート',
+    includes:
+      '音楽アカウントと復元可能なログイン状態、プレーヤー設定、一般設定、セッション動画ルールを暗号化バックアップに書き込みます。フォント、背景画像、動画ファイルは含まれません。',
+    keyExplanation:
+      '復元キーはバックアップファイルとは別に保管してください。インポート時に両方が必要です。',
+    key: '復元キー',
+    copy: 'キーをコピー',
+    save: 'バックアップを保存',
+    import: '設定をインポート',
+    restoreExplanation:
+      'バックアップファイルを選択し、復元キーを入力すると、復元内容を確認できます。',
+    file: 'バックアップファイル',
+    preview: '復元内容をプレビュー',
+    summary:
+      '一般設定 {general} 項目、プレーヤー設定 {player} 項目、セッション動画ルール {rules} 件',
+    accounts: 'バックアップ内の音楽アカウント',
+    confirmExplanation:
+      '確認すると、有効なバックアップ設定が対応する設定を上書きします。同じアカウントはこの端末の既存セッションを優先します。',
+    confirm: '復元を確認',
+    cancel: 'キャンセル',
+    restored: '設定を復元しました',
+    sessions: '{count} 件のログイン状態を復元しました。',
+    relogin: '以下のアカウントは再ログインが必要です',
+    assets: '以下の素材は選び直す必要があります',
+    background: '背景画像',
+    font: 'フォント',
+    video: '動画',
+    reload: '完了して再読み込み',
+    exportError: 'バックアップを作成できませんでした。再試行してください。',
+    copyError: '自動コピーできませんでした。手動でコピーしてください。',
+    copied: '復元キーをコピーしました。',
+    saved: 'バックアップを保存しました。',
+    download: 'バックアップのダウンロードを開始しました。',
+    saveError: 'バックアップを保存できませんでした。再試行してください。',
+    sizeError: 'バックアップファイルが 12 MB を超えています。',
+    versionError: 'このバージョンではこのバックアップ形式に対応していません。',
+    readError: 'バックアップを読み取れませんでした。キーとファイルを確認してください。',
+    restoreError: '復元に失敗しました。設定は変更されていません。',
+    close: '閉じる'
+  },
   storageWriteFailed: '設定の保存に失敗：ストレージへの書き込みが反映されていません',
   theme: 'テーマ',
   language: '言語',
   regard: 'について',
   logout: 'ログアウト',
   sections: {
+    'config-backup': '設定のバックアップ',
     basic: '基本設定',
     interface: 'インターフェース設定',
     appearance: '外観',
@@ -417,12 +460,22 @@ export default {
       '「エラー」スタイルには強い点滅が含まれます。光過敏性発作予防のため、もう一度タップして確認してください'
   },
   lyricSettings: {
-    hideIntroOutroCredits: "冒頭・末尾のクレジットを非表示",
-    creditDescription: "曲の冒頭と末尾のクレジット行を非表示にします。歌詞の原文と共有・書き出しには影響しません。",
-    creditKeywords: "クレジットのキーワード",
-    creditKeywordsHelp: "1行に1語。簡体字・繁体字と英字の大文字・小文字を区別せず、コロン前の項目全体を照合します。正規表現は使えません。空にすると照合しません。",
-    saveCreditKeywords: "キーワードを保存",
-    restoreCreditKeywords: "既定のキーワードに戻す",
+    lyricTextDisplay: '歌詞テキストの表示',
+    punctuationMode: '句読点の処理',
+    punctuationModes: {
+      keep: '句読点を残す',
+      remove: '句読点をすべて削除',
+      space: '句読点をスペースに置換'
+    },
+    removeParentheticals: '括弧内のテキストを削除',
+    hideIntroOutroCredits: '冒頭・末尾のクレジットを非表示',
+    creditDescription:
+      '曲の冒頭と末尾のクレジット行を非表示にします。歌詞の原文と共有・書き出しには影響しません。',
+    creditKeywords: 'クレジットのキーワード',
+    creditKeywordsHelp:
+      '1行に1語。簡体字・繁体字と英字の大文字・小文字を区別せず、コロン前の項目全体を照合します。正規表現は使えません。空にすると照合しません。',
+    saveCreditKeywords: 'キーワードを保存',
+    restoreCreditKeywords: '既定のキーワードに戻す',
 
     title: 'レイアウト設定',
     showCommentSection: 'コメント欄を表示',
@@ -499,8 +552,12 @@ export default {
     hidePlayBar: '再生バーを非表示',
     hideMiniPlayBar: 'ミニ再生バーを非表示',
     alwaysShowPlayerControls: '再生コントロールを常に表示',
+    landscapeAlwaysShowProgress: '横向きでもプログレスバーを常に表示',
+    landscapeAlwaysShowProgressDescription:
+      '横向き時の自動非表示は曲情報のみ折りたたみ、プログレスバーは表示を維持',
     autoClimaxAnalysis: '自動サビ分析',
-    autoClimaxAnalysisDescription: '手動/コミュニティの標註がない場合、音声からサビ区間を自動検出します',
+    autoClimaxAnalysisDescription:
+      '手動/コミュニティの標註がない場合、音声からサビ区間を自動検出します',
     showMiniPlayBar: 'ミニ再生バーを表示',
     backgroundTheme: '背景テーマ',
     themeOptions: {

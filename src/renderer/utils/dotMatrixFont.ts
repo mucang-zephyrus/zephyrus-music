@@ -9,18 +9,23 @@ export function matrixFontFace(size: number) {
 
 export async function loadMatrixFonts() {
   if (typeof document === 'undefined' || !document.fonts) return;
-  await Promise.all([8, 10, 12].map(size =>
-    document.fonts.load(`400 ${size}px "Zephyrus Fusion Pixel ${size}"`, '音乐 Music')
-  ));
+  await Promise.all(
+    [8, 10, 12].map((size) =>
+      document.fonts.load(`400 ${size}px "Zephyrus Fusion Pixel ${size}"`, '音乐 Music')
+    )
+  );
 }
 
 export function createMatrixFontRaster(
   context: CanvasRenderingContext2D,
-  fallback = 'sans-serif'
+  family = '',
+  weight = 600
 ): MatrixRaster {
   const widths = new Map<string, number>();
   function prepare(size: number) {
-    context.font = `400 ${size}px "${matrixFontFace(size)}", ${fallback || 'sans-serif'}`;
+    context.font = family
+      ? `${weight} ${size}px ${family}, sans-serif`
+      : `400 ${size}px "${matrixFontFace(size)}", sans-serif`;
     // One unlit cell separates adjacent glyphs, including when a word contains several characters.
     context.letterSpacing = '1px';
     context.textBaseline = 'alphabetic';

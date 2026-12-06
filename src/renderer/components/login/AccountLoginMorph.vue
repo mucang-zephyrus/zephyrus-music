@@ -92,6 +92,7 @@ import { useUserStore } from '@/store/modules/user';
 
 defineOptions({ name: 'AccountLoginMorph' });
 
+const props = defineProps<{ initialPlatform?: MusicPlatform }>();
 const emit = defineEmits<{ success: []; error: [message: string]; back: [] }>();
 const { t } = useI18n();
 const accountStore = usePlatformAccountsStore();
@@ -99,8 +100,8 @@ const userStore = useUserStore();
 
 type LoginMethod = PlatformLoginMethod;
 
-const activePlatform = ref<MusicPlatform>('netease');
-const activeMethod = ref<LoginMethod>('qr');
+const activePlatform = ref<MusicPlatform>(props.initialPlatform ?? 'netease');
+const activeMethod = ref<LoginMethod>(activePlatform.value === 'spotify' ? 'oauth' : 'qr');
 
 const availableMethods = computed<LoginMethod[]>(() => {
   if (activePlatform.value === 'netease') return ['qr', 'cookie', 'uid'];

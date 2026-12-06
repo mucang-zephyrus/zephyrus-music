@@ -1,4 +1,29 @@
 export default {
+  sectionVideo: {
+    mvLoading: '正在查詢 MV…',
+    mvAvailable: '本曲有 MV',
+    mvUnavailable: '本曲暫無 MV',
+    mvUnsupported: '此來源不支援歌曲 MV',
+    mvFailed: 'MV 查詢失敗',
+    retryMv: '重試',
+    songSettings: '歌曲設定',
+    title: '段落影片',
+    source: '來源',
+    mv: '歌曲 MV',
+    local: '匯入影片',
+    offset: '同步偏移（秒）',
+    pick: '選擇影片',
+    missing: '此裝置找不到這部影片，請重新選擇。',
+    sections: '播放段落',
+    empty: '目前沒有可選段落。',
+    stale: '段落邊界已變更，請重新勾選受影響的段落。',
+    clearStale: '清除失效選區',
+    failed: '儲存失敗，請重試。',
+    climax: '高潮',
+    interlude: '間奏',
+    outro: '尾奏',
+    other: '其餘段落'
+  },
   impact: {
     rough: '粗糙化邊緣',
     distress: '隨機斑駁強度',
@@ -10,6 +35,18 @@ export default {
     lyricSaturation: '歌詞色彩飽和度',
     layoutSaturation: '版面色彩飽和度',
     swapArtistLanguages: '互換中英文位置'
+  },
+  flashLyrics: {
+    reduceMotion: '減少動態效果',
+    wholeLine: '強制顯示整行歌詞',
+    climaxJumpSync: '高潮跳變同步',
+    jumpSyncRandom: '隨機',
+    jumpSyncBpm: '卡BPM',
+    jumpSyncBeat: '卡鼓點',
+    jumpSyncEnergy: '卡能量',
+    shaderTint: '背景染色',
+    tintDefault: '預設',
+    tintSong: '跟隨歌曲'
   },
   dotMatrix: {
     shape: '點陣形狀',
@@ -163,6 +200,7 @@ export default {
   // 播放器樣式
   styles: {
     impact: '衝擊',
+    flashLyrics: '游離',
     dotMatrix: '點陣',
     wordCloud: '詞雲',
     default: '預設',
@@ -191,6 +229,9 @@ export default {
     styleDefaultFont: '樣式預設',
     fontWeight: '字體粗細',
     importFont: '匯入字體',
+    fontTooLarge: '字體檔案不得超過 30 MB',
+    fixedFontWeight: '固定字重',
+    fontImportFailed: '無法匯入字體，請檢查檔案或瀏覽器儲存設定。',
     showArtwork: '顯示封面',
     showLyricsZone: '顯示歌詞區域',
     showTrackInfo: '封面下方顯示歌名與作者',
@@ -323,6 +364,14 @@ export default {
     continuePlaying: '播放清單',
     fromSource: '來自 {name}',
     clearQueue: '清空播放列表'
+  },
+  lyricTools: {
+    comments: '留言區',
+    translation: '譯',
+    romanization: '音',
+    aiThanks: '感謝曦演智能提供AI服務',
+    aiLoading: '正在翻譯歌詞',
+    aiFailed: 'AI 翻譯暫時無法使用，關閉後重新開啟可再試一次'
   },
   commentPanel: {
     commentsCount: '{n} 條評論',

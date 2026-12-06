@@ -39,11 +39,17 @@
         @touchstart="onSwipeCloseTouchStart"
         @touchend="onSwipeCloseTouchEnd"
       >
+        <section-video-background @visibility="videoVisible = $event" />
+
         <!-- 高速流体背景（黑底 + 高饱和主题色纹理）；减弱动画时静止。
              errorBackground=ether 时切换为孔乙己间奏墨烟求解器（二者互斥挂载，
              保证同时只有一个 WebGL 上下文；设备不支持浮点 FBO 时回高速流体）。
              崩溃保险丝降级时整层隐藏，回退根节点实色 -->
-        <div v-if="!backgroundEffectsDisabled" class="error-fluid-layer">
+        <div
+          v-if="!backgroundEffectsDisabled"
+          class="error-fluid-layer"
+          :class="{ 'fluid-over-video': videoVisible }"
+        >
           <ether-fluid-layer
             v-if="etherBackgroundActive"
             :theme-color="saturatedThemeColor"
@@ -183,9 +189,10 @@
 
         <!-- 半透明遮罩 + 滚动歌词（点击歌词时显示） -->
         <div
-          v-show="showFullLyrics || lyricsSwipePreview || risePreviewing"
+          v-show="backdropProgress > 0"
           class="lyrics-mask"
-          :style="riseMaskStyle || lyricsBackdropStyle"
+          :style="{ '--immersive-backdrop-progress': backdropProgress }"
+          :class="{ 'backdrop-interactive': showFullLyrics }"
           @click="closeImmersive()"
         ></div>
         <mobile-comments-overlay :gesture="commentsSwipe" />
@@ -254,6 +261,7 @@
         <mobile-controls-area
           :visible="controlsVisible"
           :is-fullscreen="showFullLyrics"
+          :lyrics-progress="lyricsProgress"
           @close="closeImmersive"
           @showPlaylist="openPlaylist"
           @show-settings="showPlayerSettings = true"
@@ -301,6 +309,7 @@ import PhotosensitivityWarning from '@/components/lyric/PhotosensitivityWarning.
 import TtmlWordEffectLayer from '@/components/lyric/TtmlWordEffectLayer.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import {
@@ -364,6 +373,7 @@ const emit = defineEmits(['update:modelValue']);
 // ==================== Store & Hooks ====================
 
 const playerStore = usePlayerStore();
+const videoVisible = ref(false);
 const styleEngine = useStyleEngineStore();
 
 const { controlsVisible, handleTapToggle, showControls } = useTapToggle({
@@ -378,7 +388,7 @@ const {
   style: lyricsSwipeStyle,
   overlayStyle: lyricsOverlayStyle,
   underlayStyle: lyricsUnderlayStyle,
-  backdropStyle: lyricsBackdropStyle,
+  openProgress: lyricsSwipeOpenProgress,
   previewing: lyricsSwipePreview,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
@@ -405,13 +415,15 @@ const {
   risePreviewing,
   immersiveProgress,
   riseOverlayStyle,
-  riseMaskStyle,
+  backdropProgress,
+  lyricsProgress,
   closeImmersive,
   resetOnGestureClose
 } = useStyleImmersiveLyrics({
   showFullLyrics,
   closeAnimated: closeLyricsAnimated,
-  swipePreviewing: () => lyricsSwipePreview.value
+  swipePreviewing: () => lyricsSwipePreview.value,
+  swipeOpenProgress: () => lyricsSwipeOpenProgress.value
 });
 const immersiveHeaderCollapse = useStyleImmersiveHeaderCollapse(closeImmersive);
 const immersiveHeaderDragStyle = computed(() =>
@@ -942,6 +954,10 @@ onUnmounted(() => {
   z-index: 0;
 }
 
+.error-fluid-layer.fluid-over-video {
+  opacity: 0.45;
+}
+
 /* 扫描线：普通半透明压暗（不用 mix-blend-mode，避免 WebView 强制混合合成） */
 .error-scanlines {
   position: absolute;
@@ -1161,7 +1177,7 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   z-index: 8;
-  background: rgba(0, 0, 0, 0.55);
+  --immersive-backdrop-shade: 0.55;
   cursor: pointer;
 }
 

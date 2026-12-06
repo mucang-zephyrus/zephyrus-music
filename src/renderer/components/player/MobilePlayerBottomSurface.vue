@@ -11,7 +11,9 @@
       />
 
       <section
+        ref="bottomSurfaceEl"
         class="shared-player-bottom-surface no-toggle"
+        :inert="surfaceObscured"
         :class="{
           'panel-open': panelMounted,
           'controls-mode': !panelMounted,
@@ -33,7 +35,11 @@
         @pointercancel="onSurfacePointerCancel"
         @click="playerSurfaceFeedback.pulse()"
       >
-        <div class="shared-controls-pane" :style="controlsPaneStyle">
+        <div
+          class="shared-controls-pane"
+          :style="controlsPaneStyle"
+          :inert="panelMounted || surfaceObscured"
+        >
           <div v-if="lyricSelection.active.value" class="lyric-selection-actions">
             <button
               type="button"
@@ -58,7 +64,8 @@
           <mobile-controls-area
             v-else
             shared-surface
-            :visible="controlsShown"
+            :visible="sharedControlsVisible"
+            :surface-docked="surfaceDocked"
             @show-playlist="openPlaylist"
             @show-settings="openSettings"
             @interact="playerTransition.resetControlsHideTimer"
@@ -195,13 +202,19 @@ const surfaceMounted = computed(
   () =>
     lyricSelection.active.value || playerStore.musicFull || playerTransition.state.value !== 'idle'
 );
-const controlsShown = computed(
-  () => playerTransition.controlsVisible.value && surfaceMode.value === 'controls'
+const bottomSurfaceEl = ref<HTMLElement | null>(null);
+const surfaceObscured = computed(
+  () =>
+    playerStore.fullCommentsVisible ||
+    playerStore.playerSettingsVisible ||
+    (playerStore.fullLyricsVisible && immersiveSurfaceMode.value === 'settings')
 );
 
 // ==================== 控件下移贴底（default 样式共享容器路径） ====================
 
 const surfacePinned = ref(false);
+// 横屏例外：自动隐藏仅收起歌曲信息、保留进度条（设置默认关闭）
+const surfaceLandscapeKeepProgress = ref(false);
 // default 样式:共享底面信息行收成按钮行,控制面高度同步收窄(与 ControlsArea 一致)
 const defaultStyleSurface = ref(false);
 const refreshSurfacePinned = () => {
@@ -209,6 +222,7 @@ const refreshSurfacePinned = () => {
     const raw = localStorage.getItem('music-full-config');
     const cfg = raw ? JSON.parse(raw) : {};
     surfacePinned.value = cfg.alwaysShowPlayerControls === true;
+    surfaceLandscapeKeepProgress.value = cfg.landscapeAlwaysShowProgress === true;
     defaultStyleSurface.value = (cfg.playerStyle || 'default') === 'default';
   } catch {
     surfacePinned.value = false;
@@ -221,32 +235,44 @@ onBeforeUnmount(() => {
 });
 
 const surfaceDock = useControlsDock(
-  () => document.querySelector<HTMLElement>('.shared-player-bottom-surface .apple-style-progress'),
+  () => bottomSurfaceEl.value?.querySelector<HTMLElement>('.apple-style-progress') ?? null,
   {
     hidden: () => surfaceMode.value === 'controls' && !playerTransition.controlsVisible.value,
-    enabled: () => !surfacePinned.value && !lyricSelection.active.value
+    enabled: () => !panelMounted.value && !surfacePinned.value && !lyricSelection.active.value,
+    getDockEl: () => bottomSurfaceEl.value,
+    // 默认整条移出屏幕；仅横屏且开启「横屏下始终显示进度条」时保留进度条贴底
+    target: () =>
+      surfaceLandscapeKeepProgress.value && isLandscape.value ? 'progress' : 'offscreen'
   }
 );
 const surfaceDocked = computed(
   () => surfaceDock.dockActive.value && playerTransition.sheetProgress.value < 0.02
 );
 
-// 容器由 v-if 控制挂载，播放器打开后进度条才存在，需要重新测量基准位置
+const sharedControlsVisible = computed(
+  () =>
+    playerStore.musicFull &&
+    !panelMounted.value &&
+    !surfaceObscured.value &&
+    (playerTransition.state.value !== 'open' || playerTransition.controlsVisible.value)
+);
+
 watch(
-  () => playerStore.musicFull,
-  (open) => {
-    if (open) void nextTick(() => surfaceDock.scheduleMeasure());
-  }
+  [
+    bottomSurfaceEl,
+    panelMounted,
+    surfacePinned,
+    surfaceLandscapeKeepProgress,
+    () => lyricSelection.active.value,
+    isLandscape
+  ],
+  surfaceDock.scheduleMeasure,
+  { flush: 'post' }
 );
 
 const chromeVisibility = computed(() => {
+  if (surfaceObscured.value) return 0;
   if (lyricSelection.active.value) return 1;
-  // 评论页打开期间共享底面整体让位：透明 + pointer-events none。
-  // 实测证据：dock 形态（进度条贴底）的面板会停在评论输入区上方，
-  // elementFromPoint 命中 shared-controls-pane，拦截全部点击并形成暗色玻璃带
-  if (playerStore.fullCommentsVisible) return 0;
-  // 沉浸页内容区被设置/播放列表面板替换时：底面整体渐隐让位（与评论区同款避让）
-  if (playerStore.fullLyricsVisible && immersiveSurfaceMode.value === 'settings') return 0;
   const transitionState = playerTransition.state.value;
   // 非 default 样式:底板稍晚浮现(0.28),给「迷你信息重排为信息行」留出可感知的时序
   const revealDenominator = defaultStyleSurface.value ? 0.08 : 0.28;
@@ -333,7 +359,7 @@ const surfaceMotionStyle = computed<CSSProperties>(() => ({
   '--player-open-progress': String(
     lyricSelection.active.value ? 1 : playerTransition.progress.value
   ),
-  transform: surfaceDocked.value ? `translate3d(0, ${surfaceDock.dockShift.value}px, 0)` : 'none',
+  transform: surfaceDocked.value ? surfaceDock.dockStyle.value.transform : undefined,
   pointerEvents: chromeVisibility.value > 0.02 ? 'auto' : 'none'
 }));
 
@@ -347,7 +373,7 @@ const controlsPaneStyle = computed<CSSProperties>(() => ({
   transform: `translate3d(0, ${-10 * sheetProgress.value}px, 0)`,
   // 评论页打开期间必须跟随父级让位：此处显式 auto 会穿透父级的 pointer-events none，
   // 让已隐形的控制面板继续拦截评论输入区的点击
-  pointerEvents: sheetProgress.value < 0.05 && !playerStore.fullCommentsVisible ? 'auto' : 'none'
+  pointerEvents: sheetProgress.value < 0.05 && !surfaceObscured.value ? 'auto' : 'none'
 }));
 const sheetPaneStyle = computed<CSSProperties>(() => ({
   opacity: String(sheetProgress.value),

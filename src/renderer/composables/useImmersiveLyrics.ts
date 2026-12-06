@@ -1,4 +1,12 @@
-import { computed, type CSSProperties, onUnmounted, type Ref, ref } from 'vue';
+import {
+  computed,
+  type CSSProperties,
+  onScopeDispose,
+  onUnmounted,
+  type Ref,
+  ref,
+  shallowRef
+} from 'vue';
 
 import { useMobilePlayerTransition } from '@/composables/useMobilePlayerTransition';
 import { usePlayerStore } from '@/store/modules/player';
@@ -28,6 +36,22 @@ const progress = ref(0);
 const variant = ref<ImmersiveVariant>('slide');
 /** 沉浸页内容区：顶栏「更多」/底部「播放列表/评论区」在沉浸态改为就地替换歌词区（切换型） */
 export const immersiveSurfaceMode = ref<ImmersiveSurfaceMode>('lyrics');
+
+/** 歌词浮现进度发布者（后注册者胜出）：彩色样式的侧滑进度默认样式没有，
+    共享底栏读不到——样式组件挂载时经 publishImmersiveLyricsReveal 发布自己的进度 */
+const revealSource = shallowRef<(() => number) | null>(null);
+const lyricsReveal = computed(() => {
+  const source = revealSource.value;
+  return Math.min(1, Math.max(0, source ? source() : progress.value));
+});
+
+/** 发布当前样式组件的歌词浮现进度（侧滑/上拉），作用域销毁时按身份还原 */
+export function publishImmersiveLyricsReveal(source: () => number): void {
+  revealSource.value = source;
+  onScopeDispose(() => {
+    if (revealSource.value === source) revealSource.value = null;
+  });
+}
 
 const active = computed(() => progress.value > 0.001);
 
@@ -75,7 +99,7 @@ export function resetImmersiveLyrics(): void {
 
 export function useImmersiveLyrics() {
   ensureImmersiveCloseSync();
-  return { progress, variant, active, immersiveSurfaceMode };
+  return { progress, variant, active, immersiveSurfaceMode, lyricsReveal };
 }
 
 /** 沉浸页内容区切换：再点同一模式即回歌词（按钮为切换型） */
@@ -137,7 +161,8 @@ export function useStyleImmersiveLyrics(options: {
   closeAnimated: () => void;
   /** 横滑预览进行中（宿主传入歌词横滑手势的 previewing）：
       rise 样式在其期间让位，否则 rise 打开后横滑关闭的位移预览会被压成无动画瞬消 */
-  swipePreviewing?: () => boolean;
+  swipePreviewing: () => boolean;
+  swipeOpenProgress: () => number;
 }) {
   const immersive = useImmersiveLyrics();
   const playerStore = usePlayerStore();
@@ -146,14 +171,15 @@ export function useStyleImmersiveLyrics(options: {
     () =>
       immersive.variant.value === 'rise' &&
       immersive.progress.value > 0.001 &&
-      !(options.swipePreviewing?.() ?? false)
+      !options.swipePreviewing()
   );
   const risePreviewing = computed(() => riseStyleAllowed.value);
+  const { sheetProgress } = useMobilePlayerTransition();
   // 横滑路径的位移由整个 overlay 承担，此时共享 rise 进度为 0，顶栏仍须可见。
   const immersiveProgress = computed(() =>
-    immersive.variant.value === 'rise' && !(options.swipePreviewing?.() ?? false)
+    immersive.variant.value === 'rise' && !options.swipePreviewing()
       ? immersive.progress.value
-      : options.showFullLyrics.value || options.swipePreviewing?.()
+      : options.showFullLyrics.value || options.swipePreviewing()
         ? 1
         : 0
   );
@@ -177,16 +203,16 @@ export function useStyleImmersiveLyrics(options: {
     };
   });
 
-  /** rise 变体的背景遮罩：与横滑 backdropStyle 同为 0.82 封顶；同样带 progress 守卫 */
-  const riseMaskStyle = computed<CSSProperties | undefined>(() => {
-    if (!riseStyleAllowed.value) return undefined;
-    const progress = Math.max(0, Math.min(1, immersive.progress.value));
-    return {
-      opacity: String(progress * 0.82),
-      '--immersive-backdrop-blur': `${progress * 12}px`,
-      transition: 'none'
-    };
-  });
+  const lyricsProgress = computed(() =>
+    immersive.variant.value === 'rise' && !options.swipePreviewing()
+      ? immersive.progress.value
+      : options.swipeOpenProgress()
+  );
+  // 把本样式的侧滑进度发布给共享底栏，让彩色样式也有「开启翻译/音译」切换
+  publishImmersiveLyricsReveal(() => lyricsProgress.value);
+  const backdropProgress = computed(() =>
+    Math.min(1, Math.max(0, lyricsProgress.value, sheetProgress.value))
+  );
 
   const openerFn = () => {
     cancelImmersiveMotion?.();
@@ -262,7 +288,8 @@ export function useStyleImmersiveLyrics(options: {
     risePreviewing,
     immersiveProgress,
     riseOverlayStyle,
-    riseMaskStyle,
+    backdropProgress,
+    lyricsProgress,
     closeImmersive,
     resetOnGestureClose
   };

@@ -6,7 +6,10 @@
         :title="t('settings.keepAlive.audioFocus')"
         :description="t('settings.keepAlive.audioFocusDesc')"
       >
-        <n-switch v-model:value="setData.backgroundKeepAlive" size="small" />
+        <settings-capsule
+          v-model="setData.backgroundKeepAlive"
+          :aria-label="t('settings.keepAlive.audioFocus')"
+        />
       </setting-item>
 
       <setting-item
@@ -71,6 +74,7 @@
 import { inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import {
   openAppDetailsSettings,
   openAutoStartSettings,
@@ -78,8 +82,8 @@ import {
   openDisplayOverOtherAppsSettings,
   openNotificationSettings
 } from '@/services/androidNative';
-
 import { SETTINGS_DATA_KEY } from '@/views/set/keys';
+
 import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 

@@ -6,17 +6,21 @@
     >
       <n-dialog-provider>
         <n-message-provider>
-          <router-view></router-view>
-          <lyric-merge-feedback-panel />
-          <traffic-warning-drawer></traffic-warning-drawer>
-          <disclaimer-modal></disclaimer-modal>
-          <shared-song-card ref="sharedSongCardRef"></shared-song-card>
-          <share-link-import />
-          <listen-together-invite-modal ref="listenTogetherInviteRef" />
-          <mobile-update-modal />
-          <onboarding-overlay ref="onboardingRef" />
-          <ios-audio-protection-prompt />
-          <test-version-notice v-if="IS_TEST_BUILD && !startupSplashVisible" />
+          <template v-if="agreementAccepted">
+            <router-view></router-view>
+            <lyric-merge-feedback-panel />
+            <traffic-warning-drawer />
+            <shared-song-card ref="sharedSongCardRef" />
+            <share-link-import />
+            <listen-together-invite-modal ref="listenTogetherInviteRef" />
+            <mobile-update-modal />
+            <trial-login-prompt />
+            <test-version-notice v-if="IS_TEST_BUILD && !startupSplashVisible" />
+          </template>
+          <disclaimer-modal
+            v-if="!agreementAccepted && !startupSplashVisible"
+            @agree="agreementAccepted = true"
+          />
           <splash-screen v-if="startupSplashVisible" @finish="startupSplashVisible = false" />
         </n-message-provider>
       </n-dialog-provider>
@@ -25,26 +29,26 @@
 </template>
 
 <script setup lang="ts">
+import { resolveInterfaceLanguage } from '@i18n/languages';
 import { darkTheme, lightTheme } from 'naive-ui';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import DisclaimerModal from '@/components/common/DisclaimerModal.vue';
-import IosAudioProtectionPrompt from '@/components/common/IosAudioProtectionPrompt.vue';
 import ListenTogetherInviteModal from '@/components/common/ListenTogetherInviteModal.vue';
 import MobileUpdateModal from '@/components/common/MobileUpdateModal.vue';
-import OnboardingOverlay from '@/components/common/OnboardingOverlay.vue';
 import SharedSongCard from '@/components/common/SharedSongCard.vue';
 import ShareLinkImport from '@/components/common/ShareLinkImport.vue';
 import TestVersionNotice from '@/components/common/TestVersionNotice.vue';
+import TrialLoginPrompt from '@/components/common/TrialLoginPrompt.vue';
 import LyricMergeFeedbackPanel from '@/components/lyric/LyricMergeFeedbackPanel.vue';
 import SplashScreen from '@/components/splash/SplashScreen.vue';
 import TrafficWarningDrawer from '@/components/TrafficWarningDrawer.vue';
 import { setSmartAudioInstance, useSmartAudio } from '@/composables/useSmartAudio';
 import { registerBuiltinFeatures } from '@/features/register';
-import { isBareMobileLaunch } from '@/router/mobileStartup';
 import { registerExternalAudioHandler } from '@/services/externalAudio';
+import { installMobileBackBridge } from '@/services/mobileBackStack';
 import { useBackgroundHealthStore } from '@/store/modules/backgroundHealth';
 import { usePlatformAccountsStore } from '@/store/modules/platformAccounts';
 import { usePlayerStore } from '@/store/modules/player';
@@ -77,8 +81,8 @@ const backgroundHealthStore = useBackgroundHealthStore();
 const router = useRouter();
 const { primaryColor } = useCoverColor();
 const styleEngine = useStyleEngineStore();
-const onboardingRef = ref();
 const startupSplashVisible = ref(isAndroidNative());
+const agreementAccepted = ref(Boolean(localStorage.getItem('disclaimer_agreed_timestamp')));
 
 watch(
   () => accountStore.activeAccount,
@@ -204,16 +208,15 @@ const themeOverrides = computed(() => {
   };
 });
 
-// 监听语言变化
-watch(
-  () => settingsStore.setData.language,
-  (newLanguage) => {
-    if (newLanguage && newLanguage !== locale.value) {
-      locale.value = newLanguage;
-    }
-  },
-  { immediate: true }
-);
+function updateLanguage() {
+  locale.value = resolveInterfaceLanguage(settingsStore.setData.language, [
+    ...navigator.languages,
+    navigator.language
+  ]);
+  document.documentElement.lang = locale.value;
+}
+
+watch(() => settingsStore.setData.language, updateLanguage, { immediate: true });
 
 const theme = computed(() => {
   return settingsStore.theme;
@@ -236,12 +239,6 @@ watch(
     }
   }
 );
-
-const handleSetLanguage = (value: string) => {
-  if (value) {
-    locale.value = value;
-  }
-};
 
 // 挂载智能混音引擎：触发 AudioScheduler / BPM Worker / 硬件评估初始化，
 // 并注册为全局单例供 audioService.crossfadeToNext 在过渡时调用三级策略。
@@ -266,8 +263,6 @@ function initializeAccount() {
     });
   }
 }
-
-handleSetLanguage(settingsStore.setData.language);
 
 // 提前注入 safe-area CSS 变量（在 Vue 首次渲染前），避免顶栏底栏上下跳动
 if (isAndroidNative()) {
@@ -364,12 +359,6 @@ async function startApp() {
   // 初始化样式引擎（启动鼓点/高潮检测器）
   styleEngine.init();
 
-  // 首次使用展示新手引导;仅裸启动(直接访问根路径)时弹出,
-  // 通过分享链接直达歌单等二级页时不遮挡目标内容
-  if (isBareMobileLaunch(window.location.hash)) {
-    nextTick(() => onboardingRef.value?.show());
-  }
-
   // 初始化 Android 原生桥接（状态栏、媒体通知、返回手势、安全区域）
   // 必须在 store 初始化后调用，内部会 watch playerStore 和 settingsStore
   if (isAndroidNative()) {
@@ -381,13 +370,29 @@ async function startApp() {
 }
 
 let stopNeteasePlaybackReporter: (() => void) | undefined;
-onMounted(() => {
+function startAcceptedApp() {
+  if (started) return;
   stopNeteasePlaybackReporter = startNeteasePlaybackReporter();
   void startApp();
+}
+
+watch(
+  agreementAccepted,
+  (accepted) => {
+    if (accepted) startAcceptedApp();
+  },
+  { flush: 'post' }
+);
+
+onMounted(() => {
+  window.addEventListener('languagechange', updateLanguage);
+  if (isAndroidNative()) installMobileBackBridge();
+  if (agreementAccepted.value) startAcceptedApp();
 });
 
 onBeforeUnmount(() => {
   stopNeteasePlaybackReporter?.();
+  window.removeEventListener('languagechange', updateLanguage);
   window.removeEventListener('offline', openLocalMusic);
   styleEngine.dispose();
   focusTrapObserver?.disconnect();

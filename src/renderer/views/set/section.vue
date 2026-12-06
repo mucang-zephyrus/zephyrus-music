@@ -21,10 +21,11 @@ import {
   unregisterMobileTopbarPresentation
 } from '@/composables/useMobileTopbarMenu';
 
-import { flashSettingTarget, useSettingsPageContext } from './useSettingsPageContext';
 import AboutTab from './tabs/AboutTab.vue';
 import AdvancedTab from './tabs/AdvancedTab.vue';
+import ConfigBackupTab from './tabs/ConfigBackupTab.vue';
 import PlaybackTab from './tabs/PlaybackTab.vue';
+import { flashSettingTarget, useSettingsPageContext } from './useSettingsPageContext';
 
 defineOptions({ name: 'SetSection' });
 
@@ -38,6 +39,7 @@ useSettingsPageContext();
 const SECTION_COMPONENTS: Record<string, unknown> = {
   playback: PlaybackTab,
   advanced: AdvancedTab,
+  'config-backup': ConfigBackupTab,
   about: AboutTab
 };
 

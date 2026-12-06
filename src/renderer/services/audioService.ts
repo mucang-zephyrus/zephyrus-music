@@ -2,7 +2,6 @@ import { Howl, Howler } from 'howler';
 
 import type { AudioOutputDevice } from '@/types/audio';
 import type { SongResult } from '@/types/music';
-
 import { buildTogetherCurves, sampleCurve } from '@/utils/audio/crossfade';
 import type { TransitionChoice } from '@/utils/audio/transitionChooser';
 import { isIosSafari } from '@/utils/platform';
@@ -1898,6 +1897,7 @@ class AudioService {
     this.emit('playback-report-sample');
     this.currentSound = nextSound;
     this.currentTrack = nextTrack;
+    this.currentUrl = nextTrack.playMusicUrl ?? null;
     this.crossfadingSound = null;
     this.crossfadeCleanupTimeout = null;
     if (this.crossfadeStartTimeout) {
@@ -1984,6 +1984,7 @@ class AudioService {
         }
         this.updateMediaSessionState(true);
         this.emit('play', {
+          sound,
           soundId: this.getSoundIdentity(sound),
           requestId: seekRequestId
         });
@@ -2057,8 +2058,6 @@ class AudioService {
     // Every new track gets a generation. Native playback must use the same
     // cancellation guard as the Howler path because load() is asynchronous.
     const playbackGeneration = ++this.playbackGeneration;
-    this.currentUrl = url;
-
     if (isAndroidNative()) {
       return this.playNative(url, track, isPlay, seekTime, existingSound, playbackGeneration);
     }
@@ -2307,6 +2306,7 @@ class AudioService {
 
                 if (this.currentSound) {
                   try {
+                    this.currentUrl = url;
                     if (!isHotSwap && seekTime > 0) {
                       this.currentSound.seek(seekTime);
                     }
@@ -2425,6 +2425,7 @@ class AudioService {
       const oldSound = this.currentSound;
       this.currentSound = nextSound;
       this.currentTrack = track;
+      this.currentUrl = url;
       this.pendingSound = null;
 
       nextSound.rate(this.playbackRate);
@@ -2470,6 +2471,10 @@ class AudioService {
 
   getCurrentTrack() {
     return this.currentTrack;
+  }
+
+  getCurrentUrl() {
+    return this.currentUrl;
   }
 
   // ==================== 智能混音接口 ====================
@@ -2530,6 +2535,8 @@ class AudioService {
       }
 
       this.currentTrack = null;
+      this.currentUrl = null;
+      this.emit('stop');
       if (this.mediaSessionEnabled) {
         navigator.mediaSession.playbackState = 'none';
       }
@@ -2551,6 +2558,7 @@ class AudioService {
     this.currentSound = null;
     this.currentTrack = null;
     this.currentUrl = null;
+    this.emit('stop');
     for (const sound of new Set([pending, current])) {
       if (!sound) continue;
       try {

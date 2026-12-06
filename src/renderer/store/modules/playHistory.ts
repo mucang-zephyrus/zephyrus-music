@@ -3,6 +3,7 @@ import { ref } from 'vue';
 
 import type { SongResult } from '@/types/music';
 import type { DjProgram } from '@/types/podcast';
+import { slimLocalSong } from '@/utils/localSongStorage';
 
 // ==================== 类型定义 ====================
 
@@ -329,7 +330,17 @@ export const usePlayHistoryStore = defineStore(
         'playlistHistory',
         'albumHistory',
         'podcastRadioHistory'
-      ]
+      ],
+      serializer: {
+        // 写盘瞬间给本地歌曲瘦身（base64 封面/解析歌词不落盘），内存对象保持完整；
+        // 不瘦身会随本地歌积累超出配额，之后整个播放历史静默停止保存
+        serialize: (state: Record<string, unknown>) =>
+          JSON.stringify({
+            ...state,
+            musicHistory: (state.musicHistory as SongResult[]).map((song) => slimLocalSong(song))
+          }),
+        deserialize: JSON.parse
+      }
     }
   }
 );

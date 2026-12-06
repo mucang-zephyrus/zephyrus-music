@@ -187,11 +187,11 @@ import { openUpdateModal } from '@/composables/useUpdateModal';
 import { isAndroidNative } from '@/services/androidNative';
 import { APP_VERSION, IS_TEST_BUILD } from '@/utils/appVersion';
 import { checkUpdate, getLatestReleaseInfo, UpdateResult } from '@/utils/update';
+import { userAgreementText } from '@/utils/userAgreement';
 
 import licenseText from '../../../../../LICENSE?raw';
 import config from '../../../../../package.json';
 import readmeText from '../../../../../README.md?raw';
-import userAgreementText from '../../../../../用户协议.md?raw';
 import { SETTINGS_MESSAGE_KEY } from '../keys';
 import SBtn from '../SBtn.vue';
 import SettingItem from '../SettingItem.vue';

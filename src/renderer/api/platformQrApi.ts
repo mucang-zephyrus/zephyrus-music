@@ -89,6 +89,12 @@ const gatewayRequest = axios.create({
   timeout: 15000
 });
 
+export const accountSessionGateway = () =>
+  (IS_WEB_TEST_SITE ? testGatewayForOrigin(window.location.origin) : gatewayBaseURL).replace(
+    /\/+$/,
+    ''
+  );
+
 if (IS_WEB_TEST_SITE) {
   const testGateway = testGatewayForOrigin(window.location.origin);
   gatewayRequest.interceptors.request.use((config) => {

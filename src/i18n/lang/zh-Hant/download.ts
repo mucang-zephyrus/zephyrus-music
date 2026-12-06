@@ -1,6 +1,7 @@
 export default {
   title: '下載管理',
   browserDownloadStarted: '已開始下載',
+  audioTagsUnavailable: '{count} 首歌曲已下載原始檔，未能寫入歌曲資訊或歌詞',
   localMusic: '本機音樂',
   count: '共 {count} 首歌曲',
   clearAll: '清空記錄',

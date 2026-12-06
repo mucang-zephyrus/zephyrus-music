@@ -1,6 +1,8 @@
 export default {
   title: 'ダウンロード管理',
   browserDownloadStarted: 'ダウンロードを開始しました',
+  audioTagsUnavailable:
+    '{count} 曲のタグを保存できなかったため、元の音声ファイルをダウンロードしました。',
   localMusic: 'ローカル音楽',
   count: '合計{count}曲',
   clearAll: '記録をクリア',

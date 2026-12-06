@@ -33,6 +33,49 @@ public class MainActivity extends BridgeActivity {
     private NativeBridge nativeBridge;
     private static MainActivity instance;
     public static final int REQUEST_PICK_AUDIO_FOLDER = 10001;
+    private static final int REQUEST_SAVE_CONFIG_BACKUP = 10002;
+    private String pendingConfigBackup;
+
+    void saveConfigBackup(String name, String encryptedContent) {
+        runOnUiThread(() -> {
+            if (pendingConfigBackup != null) return;
+            pendingConfigBackup = encryptedContent;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, name);
+            try {
+                startActivityForResult(intent, REQUEST_SAVE_CONFIG_BACKUP);
+            } catch (RuntimeException error) {
+                pendingConfigBackup = null;
+                notifyConfigBackupSaved("error");
+            }
+        });
+    }
+
+    private void notifyConfigBackupSaved(String status) {
+        evaluateJavascript("window.__configBackupSaved && window.__configBackupSaved("
+                + JSONObject.quote(status) + ");");
+    }
+
+    private void finishConfigBackupSave(Uri uri) {
+        String content = pendingConfigBackup;
+        pendingConfigBackup = null;
+        if (uri == null || content == null) {
+            notifyConfigBackupSaved("cancelled");
+            return;
+        }
+        new Thread(() -> {
+            try (java.io.OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                if (stream == null) throw new java.io.IOException("File unavailable");
+                stream.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception error) {
+                runOnUiThread(() -> notifyConfigBackupSaved("error"));
+                return;
+            }
+            runOnUiThread(() -> notifyConfigBackupSaved("saved"));
+        }, "ConfigBackupWriter").start();
+    }
     // 记录上次处理的剪贴板内容，避免重复处理
     private String lastClipboardContent = "";
     private ClipboardManager shareClipboard;
@@ -146,6 +189,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_SAVE_CONFIG_BACKUP) {
+            finishConfigBackupSave(resultCode == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (requestCode != REQUEST_PICK_AUDIO_FOLDER) return;
         Uri treeUri = resultCode == RESULT_OK && data != null ? data.getData() : null;
         if (treeUri != null) {

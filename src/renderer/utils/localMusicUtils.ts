@@ -164,16 +164,25 @@ export function parseLrcToILyric(lrcString: string | null): ILyric | null {
   }
 }
 
+/** 解析后的内嵌歌词按条目缓存：列表重算不重复解析，条目对象被扫描替换后缓存随之失效 */
+const entryLyricCache = new WeakMap<LocalMusicEntry, ILyric | undefined>();
+
+function resolveEntryLyric(entry: LocalMusicEntry): ILyric | undefined {
+  if (entryLyricCache.has(entry)) return entryLyricCache.get(entry);
+  // TTML 特征优先走 TTML 解析器，其余按 LRC/YRC
+  const parsed = parseTtmlToILyric(entry.lyrics ?? '') ?? parseLrcToILyric(entry.lyrics);
+  const value = parsed ?? undefined;
+  entryLyricCache.set(entry, value);
+  return value;
+}
+
 /**
  * 将 LocalMusicEntry 转换为 SongResult，以复用现有播放系统
  * @param entry 本地音乐条目
  * @returns 兼容播放系统的 SongResult 对象
  */
 export function toSongResult(entry: LocalMusicEntry): SongResult {
-  // 解析内嵌歌词为 ILyric 对象：TTML 特征优先走 TTML 解析器，其余按 LRC/YRC
-  const lyric = parseTtmlToILyric(entry.lyrics ?? '') ?? parseLrcToILyric(entry.lyrics);
-
-  return {
+  const song = {
     id: entry.id,
     name: entry.title,
     picUrl: entry.cover || '/images/default_cover.png',
@@ -238,17 +247,34 @@ export function toSongResult(entry: LocalMusicEntry): SongResult {
       artists: [{ name: entry.artist }],
       album: { name: entry.album }
     },
-    playMusicUrl: `local:///${encodeURIComponent(entry.filePath)}`,
+    playMusicUrl: entry.fileUrl ?? `local:///${encodeURIComponent(entry.filePath)}`,
     duration: entry.duration,
     dt: entry.duration,
     source: 'netease' as const,
     count: 0,
-    // 内嵌歌词（如果有）
-    lyric: lyric ?? undefined,
     // 本地音乐 URL 不会过期，设置一个极大的过期时间
     createdAt: Date.now(),
     expiredAt: Date.now() + 365 * 24 * 60 * 60 * 1000
-  };
+  } as SongResult;
+
+  // 内嵌歌词惰性化：列表渲染从不读 lyric，逐首解析全库歌词是纯浪费；
+  // 首次真正读取时才解析（按 entry 缓存），随后固化为普通属性，
+  // 展开/JSON 序列化行为与原先完全一致
+  Object.defineProperty(song, 'lyric', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const parsed = resolveEntryLyric(entry);
+      Object.defineProperty(song, 'lyric', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: parsed
+      });
+      return parsed;
+    }
+  });
+  return song;
 }
 
 /**
@@ -286,6 +312,10 @@ export function filterByKeyword(list: LocalMusicEntry[], keyword: string): Local
 
 export type SortKey = 'default' | 'title' | 'artist' | 'album' | 'year' | 'duration';
 
+/** Collator 按 locale 构造成本高且结果不变，模块级缓存复用（每次列表重算都要比较 O(n log n) 次） */
+const zhCollator = new Intl.Collator('zh-CN');
+const compareZh = (a: string, b: string): number => zhCollator.compare(a, b);
+
 export function sortMusicList(
   list: LocalMusicEntry[],
   sortKey: SortKey = 'default'
@@ -293,15 +323,15 @@ export function sortMusicList(
   const sorted = [...list];
   switch (sortKey) {
     case 'title':
-      return sorted.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+      return sorted.sort((a, b) => compareZh(a.title, b.title));
     case 'artist':
       return sorted.sort((a, b) => {
-        const cmp = a.artist.localeCompare(b.artist, 'zh-CN');
-        return cmp !== 0 ? cmp : a.album.localeCompare(b.album, 'zh-CN');
+        const cmp = compareZh(a.artist, b.artist);
+        return cmp !== 0 ? cmp : compareZh(a.album, b.album);
       });
     case 'album':
       return sorted.sort((a, b) => {
-        const cmp = a.album.localeCompare(b.album, 'zh-CN');
+        const cmp = compareZh(a.album, b.album);
         if (cmp !== 0) return cmp;
         const diskDiff = (a.diskNumber || 0) - (b.diskNumber || 0);
         if (diskDiff !== 0) return diskDiff;
@@ -314,9 +344,9 @@ export function sortMusicList(
     case 'default':
     default:
       return sorted.sort((a, b) => {
-        const artistCmp = a.artist.localeCompare(b.artist, 'zh-CN');
+        const artistCmp = compareZh(a.artist, b.artist);
         if (artistCmp !== 0) return artistCmp;
-        const albumCmp = a.album.localeCompare(b.album, 'zh-CN');
+        const albumCmp = compareZh(a.album, b.album);
         if (albumCmp !== 0) return albumCmp;
         const diskDiff = (a.diskNumber || 0) - (b.diskNumber || 0);
         if (diskDiff !== 0) return diskDiff;

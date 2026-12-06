@@ -2906,6 +2906,10 @@ function createPlatformGatewayApp() {
   // 默认信任 1 层反代（与 relay/mucang_nginx.conf 的单层反代一致），
   // 可用环境变量 TRUST_PROXY 调整层数（设为 0 表示不信任，直接用 socket 地址）。
   app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 1);
+  if (process.env.ZEPHYRUS_LYRIC_AI_KEY) {
+    const { createAiLyricRouter } = require('./server-ai-lyric-translation');
+    app.use('/platform/lyrics/translate', createAiLyricRouter(process.env.ZEPHYRUS_LYRIC_AI_KEY));
+  }
   app.use('/platform', router);
   app.use('/platform/listen', createListenTogetherRouter());
   // Folia 移植的新登录/解析链：QQ_SESSION_SECRET 未配置时 QQ 新链 501，

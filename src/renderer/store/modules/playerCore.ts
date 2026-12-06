@@ -5,7 +5,7 @@ import { computed, onScopeDispose, ref } from 'vue';
 
 import i18n from '@/../i18n/renderer';
 import { getParsingMusicUrl } from '@/api/music';
-import { isLocalSong, useLocalMusic } from '@/hooks/useLocalMusic';
+import { hydrateLocalSong, isLocalSong, useLocalMusic } from '@/hooks/useLocalMusic';
 import { useLyrics, useSongDetail } from '@/hooks/usePlayerHooks';
 import { isAndroidNative } from '@/services/androidNative';
 import { audioService } from '@/services/audioService';
@@ -15,12 +15,13 @@ import {
   readPlayerSessionSnapshot,
   writePlayerSessionSnapshot
 } from '@/services/playbackSnapshot';
-import { preloadService } from '@/services/preloadService';
+import { AudioPreloadInvalidatedError, preloadService } from '@/services/preloadService';
 import { SongSourceConfigManager } from '@/services/SongSourceConfigManager';
 import type { AudioOutputDevice } from '@/types/audio';
 import type { Platform, SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
 import { getImageLinearBackground } from '@/utils/linearColor';
+import { slimLocalSong } from '@/utils/localSongStorage';
 import { resolveServerSongId } from '@/utils/serverSongIdentity';
 
 import { BACKGROUND_HEALTH_DEGRADED_EVENT, useBackgroundHealthStore } from './backgroundHealth';
@@ -88,8 +89,6 @@ export const usePlayerCoreStore = defineStore(
      */
     const setFullLyricsVisible = (value: boolean) => {
       fullLyricsVisible.value = value;
-      // 三页互斥：歌词页打开时收起评论页
-      if (value) fullCommentsVisible.value = false;
     };
 
     /**
@@ -97,8 +96,6 @@ export const usePlayerCoreStore = defineStore(
      */
     const setFullCommentsVisible = (value: boolean) => {
       fullCommentsVisible.value = value;
-      // 三页互斥：评论页打开时收起歌词页
-      if (value) fullLyricsVisible.value = false;
     };
 
     /**
@@ -333,6 +330,8 @@ export const usePlayerCoreStore = defineStore(
      * 核心播放处理函数
      */
     const handlePlayMusic = async (music: SongResult, shouldPlay: boolean = true) => {
+      // 持久化恢复的本地歌曲是瘦身落盘的：起播前先从曲库回填封面/歌词（在线歌曲原样返回）
+      music = await hydrateLocalSong(music);
       // 换歌是安全的重试点：背景引擎崩溃后放过一次特效恢复（会话内仅一次）
       backgroundHealthStore.tryRestoreAtSafePoint();
       // 如果是新歌曲，重置已尝试的音源和重试计数
@@ -481,6 +480,7 @@ export const usePlayerCoreStore = defineStore(
         playMusic.value = updatedPlayMusic;
         playMusicUrl.value = updatedPlayMusic.playMusicUrl as string;
         music.playMusicUrl = updatedPlayMusic.playMusicUrl as string;
+        music.trialPlaybackSource = updatedPlayMusic.trialPlaybackSource;
 
         // 在拆分后补充：触发预加载下一首/下下首（与 playlist store 保持一致）
         try {
@@ -553,38 +553,42 @@ export const usePlayerCoreStore = defineStore(
       }
 
       try {
-        const shouldPlay = play.value;
+        const track = playMusic.value;
+        const url = playMusicUrl.value;
+        const isStillCurrent = () =>
+          (!requestId || playbackRequestManager.isRequestValid(requestId)) &&
+          playMusic.value === track &&
+          playMusicUrl.value === url;
 
         // 检查保存的进度
         let initialPosition = 0;
         const savedProgress = JSON.parse(localStorage.getItem('playProgress') || '{}');
-        if (savedProgress.songId === playMusic.value.id) {
+        if (savedProgress.songId === track.id) {
           initialPosition = savedProgress.progress;
         }
 
         // 本地歌曲不使用 PreloadService（LocalAudioPlayer 自行管理）
-        const isLocal = isLocalSong(playMusic.value);
+        const isLocal = isLocalSong(track);
         let sound: Howl | undefined;
 
         if (!isLocal && !isAndroidNative()) {
           // 非本地歌曲：使用 PreloadService 获取音频
           try {
-            const preloadedSound = preloadService.consume(playMusic.value.id) as Howl | undefined;
-            if (preloadedSound && preloadedSound.state() === 'loaded') {
-              sound = preloadedSound;
-            } else {
-              sound = await preloadService.load(playMusic.value);
-            }
+            if (!preloadService.peek(track)) await preloadService.load(track);
+            if (!isStillCurrent()) return null;
+            sound = preloadService.consume(track);
           } catch (error) {
-            console.error('PreloadService 加载失败:', error);
-            throw error;
+            if (!isStillCurrent()) return null;
+            // Another preload may have replaced this entry. Play the selected URL directly.
+            if (!(error instanceof AudioPreloadInvalidatedError)) throw error;
           }
         }
 
         // 播放新音频，传入已加载的 sound 实例（本地歌曲传入 undefined）
+        const shouldPlay = play.value;
         const newSound = await audioService.play(
-          playMusicUrl.value,
-          playMusic.value,
+          url,
+          track,
           shouldPlay,
           initialPosition || 0,
           sound
@@ -592,8 +596,6 @@ export const usePlayerCoreStore = defineStore(
 
         // 播放后再次验证请求
         if (requestId && !playbackRequestManager.isRequestValid(requestId)) {
-          newSound.stop();
-          newSound.unload();
           return null;
         }
 
@@ -611,6 +613,7 @@ export const usePlayerCoreStore = defineStore(
 
         return newSound;
       } catch (error) {
+        if (requestId && !playbackRequestManager.isRequestValid(requestId)) return null;
         console.error('播放音频失败:', error);
 
         const errorMsg = error instanceof Error ? error.message : String(error);
@@ -721,6 +724,7 @@ export const usePlayerCoreStore = defineStore(
           const updatedMusic = {
             ...currentSong,
             playMusicUrl: newUrl,
+            trialPlaybackSource: undefined,
             expiredAt: Date.now() + 1800000
           };
 
@@ -786,6 +790,14 @@ export const usePlayerCoreStore = defineStore(
           // 保留 playMusic：恢复失败不应让播放条与「上次在播什么」一起消失
         }
       }
+
+      // 持久化队列/历史里的本地歌曲是瘦身落盘的：等起播链稳定后仅内存回填封面歌词，
+      // 让列表与历史照常显示封面（写盘仍走瘦身序列化，不会把 base64 写回去）
+      setTimeout(() => {
+        void import('@/hooks/useLocalMusic')
+          .then(({ backfillPersistedLocalSongs }) => backfillPersistedLocalSongs())
+          .catch((error) => console.warn('本地歌曲封面回填失败:', error));
+      }, 4000);
 
       setTimeout(() => {
         // 持久化倍速做一次合法性约束：非法值/历史异常值回落到 1x
@@ -885,7 +897,23 @@ export const usePlayerCoreStore = defineStore(
     persist: {
       key: 'player-core-store',
       storage: localStorage,
-      pick: ['playMusic', 'playMusicUrl', 'playbackRate', 'volume', 'isPlay', 'audioOutputDeviceId']
+      pick: [
+        'playMusic',
+        'playMusicUrl',
+        'playbackRate',
+        'volume',
+        'isPlay',
+        'audioOutputDeviceId'
+      ],
+      serializer: {
+        // 当前歌曲若是本地歌曲，写盘时剔除 base64 封面/歌词（恢复时 hydrateLocalSong 回填）
+        serialize: (state: Record<string, unknown>) =>
+          JSON.stringify({
+            ...state,
+            playMusic: slimLocalSong(state.playMusic as SongResult)
+          }),
+        deserialize: JSON.parse
+      }
     }
   }
 );

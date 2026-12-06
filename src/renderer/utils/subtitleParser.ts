@@ -23,7 +23,8 @@ export function subtitleLinesToLyric(lines: SubtitleLine[]): ILyric {
       text: line.content,
       trText: '',
       startTime: line.from * 1000,
-      duration: Math.max(0, line.to - line.from) * 1000
+      duration: Math.max(0, line.to - line.from) * 1000,
+      reliableEndTime: line.to * 1000
     }));
 
   return {

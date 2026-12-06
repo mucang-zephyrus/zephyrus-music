@@ -109,20 +109,18 @@ const HOME_SECTIONS = ['appearance', 'ai', 'lyrics'] as const;
 const ENTRY_ICONS: Record<string, string> = {
   playback: 'ri-music-2-line',
   advanced: 'ri-settings-4-line',
+  'config-backup': 'ri-shield-keyhole-line',
   about: 'ri-information-line'
 };
 
 const subPageEntries = computed(() =>
-  [
-    { id: 'playback' },
-    { id: 'advanced' },
-    { id: 'about' }
-  ]
-    .map((entry) => ({
+  [{ id: 'playback' }, { id: 'advanced' }, { id: 'config-backup' }, { id: 'about' }].map(
+    (entry) => ({
       id: entry.id,
       title: t(`settings.sections.${entry.id}`),
       icon: ENTRY_ICONS[entry.id] || 'ri-arrow-right-s-line'
-    }))
+    })
+  )
 );
 
 // 旧深链兼容：/set?section=playback → /set/playback
@@ -212,9 +210,7 @@ function highlight(text: string): string {
 const settingIndex = computed<SearchResult[]>(() => {
   const tabLabels: Record<string, string> = {
     ...Object.fromEntries(subPageEntries.value.map((entry) => [entry.id, entry.title])),
-    ...Object.fromEntries(
-      HOME_SECTIONS.map((id) => [id, t(`settings.sections.${id}`)])
-    )
+    ...Object.fromEntries(HOME_SECTIONS.map((id) => [id, t(`settings.sections.${id}`)]))
   };
 
   return MOBILE_SETTING_SEARCH_DEFINITIONS.map((item) => {

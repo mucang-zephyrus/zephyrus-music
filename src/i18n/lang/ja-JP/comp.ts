@@ -1,6 +1,21 @@
 export default {
+  agreement: {
+    title: '利用規約',
+    read: '利用規約（中国語）をご確認ください。',
+    exit: '同意せず終了',
+    decline: '同意しない',
+    accept: '同意して続ける',
+    closeTab: 'このタブを閉じると終了できます。'
+  },
+  trialPlayback: {
+    title: '試聴版',
+    description: '再生中の曲は試聴版です。ログインするとフルバージョンを聴けます。',
+    keepListening: '試聴を続ける',
+    login: 'ログイン'
+  },
   smartLyricMerge: {
-    legacySnapshot: '旧版の歌詞スナップショットを保持しています。元の歌詞を取得できた場合にのみ自動処理を再開します。',
+    legacySnapshot:
+      '旧版の歌詞スナップショットを保持しています。元の歌詞を取得できた場合にのみ自動処理を再開します。',
     notice:
       'この歌詞には翻訳の自動結合が適用されています。誤りがある場合はここから報告してください。',
     title: '歌詞の自動結合について報告',
@@ -71,6 +86,11 @@ export default {
   update: {
     title: '新しいバージョンが見つかりました',
     currentVersion: '現在のバージョン',
+    brandNew: '新バージョン',
+    welcomeTitle: '更新しました',
+    whatsNew: '新機能',
+    done: '完了',
+    viewTesters: 'テスター表記',
     cancel: '後で更新',
     checking: '更新を確認中...',
     prepareDownload: 'ダウンロード準備中...',

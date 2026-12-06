@@ -60,6 +60,7 @@ export class NativeAudioPlayer {
   private playState: 'loading' | 'loaded' | 'unloaded' | 'error' = 'loading';
   private isPlaying = false;
   private position = 0;
+  private positionSampledAt = 0;
   private totalDuration = 0;
   private playbackRate = 1;
   private currentVolume = 1;
@@ -138,7 +139,10 @@ export class NativeAudioPlayer {
     const nativePlaying = typeof payload.playing === 'boolean' ? payload.playing : null;
     const wasPlaying = this.isPlaying;
 
-    if (typeof payload.positionMs === 'number') this.position = payload.positionMs / 1000;
+    if (typeof payload.positionMs === 'number') {
+      this.position = payload.positionMs / 1000;
+      this.positionSampledAt = performance.now();
+    }
     if (typeof payload.durationMs === 'number') this.totalDuration = payload.durationMs / 1000;
     if (nativePlaying !== null) this.isPlaying = nativePlaying;
     if (payload.state) this.playState = payload.state as typeof this.playState;
@@ -190,14 +194,26 @@ export class NativeAudioPlayer {
     return this.totalDuration;
   }
 
+  /** Smooth display clock between native samples, while the regular seek getter stays exact. */
+  visualPosition(): number {
+    const elapsed =
+      this.isPlaying && this.positionSampledAt
+        ? Math.min(0.12, (performance.now() - this.positionSampledAt) / 1000)
+        : 0;
+    return Math.min(this.totalDuration || Infinity, this.position + elapsed * this.playbackRate);
+  }
+
   seek(offset?: number): number | void {
     if (offset === undefined) return this.position;
     this.position = Math.max(0, offset);
+    this.positionSampledAt = performance.now();
     window.AndroidNative?.nativeAudioSeekTo(this.token, this.position * 1000);
   }
 
   rate(value?: number): number | void {
     if (value === undefined) return this.playbackRate;
+    this.position = this.visualPosition();
+    this.positionSampledAt = performance.now();
     this.playbackRate = value;
     window.AndroidNative?.nativeAudioSetPlaybackRate(this.token, value);
   }

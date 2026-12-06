@@ -11,15 +11,14 @@
     <div class="eq-header flex justify-between items-center mb-4">
       <h3 class="text-base font-semibold" style="color: var(--m-text-primary, #f0ece4)">
         {{ t('player.eq.title') }}
-        <n-tag type="warning" size="small" round>
-          桌面版可用，网页端不支持
-        </n-tag>
+        <n-tag type="warning" size="small" round> 桌面版可用，网页端不支持 </n-tag>
       </h3>
       <div class="eq-controls">
-        <n-switch v-model:value="isEnabled" @update:value="toggleEQ">
-          <template #checked>{{ t('player.eq.on') }}</template>
-          <template #unchecked>{{ t('player.eq.off') }}</template>
-        </n-switch>
+        <settings-capsule
+          v-model="isEnabled"
+          @update:model-value="toggleEQ"
+          :aria-label="t('player.eq.title')"
+        />
       </div>
     </div>
 
@@ -62,10 +61,11 @@
           {{ t('player.eq.loudspeakerDesc', '不增加音量的前提下提升外放体感响度') }}
         </div>
       </div>
-      <n-switch
-        :value="isLoudspeakerOn"
+      <settings-capsule
+        :model-value="isLoudspeakerOn"
         :disabled="!isEnabled"
-        @update:value="toggleSpatial('loudspeaker', $event)"
+        @update:model-value="toggleSpatial('loudspeaker', $event)"
+        :aria-label="t('player.eq.loudspeaker', '外放')"
       />
     </div>
     <div
@@ -80,10 +80,11 @@
           {{ t('player.eq.bathroomDesc', '在浴室等狭小空间听歌时的饱满补偿') }}
         </div>
       </div>
-      <n-switch
-        :value="isBathroomOn"
+      <settings-capsule
+        :model-value="isBathroomOn"
         :disabled="!isEnabled"
-        @update:value="toggleSpatial('bathroom', $event)"
+        @update:model-value="toggleSpatial('bathroom', $event)"
+        :aria-label="t('player.eq.bathroom', '浴室')"
       />
     </div>
 
@@ -139,6 +140,7 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { audioService } from '@/services/audioService';
 
 const { t } = useI18n();

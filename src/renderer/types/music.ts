@@ -37,6 +37,8 @@ export interface ILyricText {
   hasWordByWord?: boolean;
   startTime?: number;
   duration?: number;
+  /** Explicit end in milliseconds, or null when the display duration was inferred. */
+  reliableEndTime?: number | null;
   isBG?: boolean;
   isDuet?: boolean;
 }
@@ -71,6 +73,8 @@ export interface SongResult {
   name: string;
   picUrl: string;
   playCount?: number;
+  mv?: number;
+  mvid?: number;
   song?: any;
   copywriter?: string;
   type?: number;
@@ -83,6 +87,7 @@ export interface SongResult {
   album?: Album;
   count: number;
   playMusicUrl?: string;
+  trialPlaybackSource?: import('@/utils/trialPlayback').TrialPlaybackSource;
   externalUrl?: string;
   lyricsUrl?: string;
   playLoading?: boolean;

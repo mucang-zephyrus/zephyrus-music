@@ -15,6 +15,24 @@ export const DEFAULT_LANGUAGE = 'zh-CN';
 // 回退语言
 export const FALLBACK_LANGUAGE = 'en-US';
 
+export const SYSTEM_LANGUAGE = 'system';
+
+export function resolveInterfaceLanguage(preference: string, systemLanguages: readonly string[]) {
+  if (Object.prototype.hasOwnProperty.call(LANGUAGE_DISPLAY_NAMES, preference)) return preference;
+  for (const tag of systemLanguages) {
+    const [language, ...subtags] = tag.toLowerCase().split('-');
+    if (language === 'zh') {
+      if (subtags.includes('hans')) return 'zh-CN';
+      if (subtags.some((part) => ['hant', 'tw', 'hk', 'mo'].includes(part))) return 'zh-Hant';
+      return 'zh-CN';
+    }
+    if (language === 'en') return 'en-US';
+    if (language === 'ja') return 'ja-JP';
+    if (language === 'ko') return 'ko-KR';
+  }
+  return FALLBACK_LANGUAGE;
+}
+
 // 语言排序优先级（用于在UI中的显示顺序）
 export const LANGUAGE_PRIORITY: Record<string, number> = {
   'zh-CN': 1,

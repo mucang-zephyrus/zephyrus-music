@@ -15,6 +15,7 @@
       class="background-layer"
       :style="backgroundImageStyle"
     ></div>
+    <section-video-background v-if="isVisible" />
     <div id="drawer-target" :class="[config.theme]" class="relative z-10">
       <!-- 通用控件（左上关闭 + 右上设置/全屏） -->
       <player-controls
@@ -22,8 +23,25 @@
         @close="closeMusicFull"
         @toggleFullscreen="toggleFullScreen"
         :showStyleSwitch="false"
+      >
+        <template #extra>
+          <button
+            v-if="playMusic?.id"
+            type="button"
+            class="player-controls__btn"
+            :aria-label="t('player.sectionVideo.songSettings')"
+            :title="t('player.sectionVideo.songSettings')"
+            @click="showSongSettings = true"
+          >
+            <i class="ri-music-2-line" aria-hidden="true"></i>
+          </button>
+        </template>
+      </player-controls>
+      <mobile-player-settings
+        v-if="isVisible"
+        v-model:visible="showSongSettings"
+        initial-tab="song"
       />
-
       <div class="content-wrapper" :style="{ width: `${config.contentWidth}%` }">
         <!-- 左侧：封面区域 -->
         <div
@@ -181,6 +199,8 @@ import LyricCorrectionControl from '@/components/lyric/LyricCorrectionControl.vu
 import LyricMergeNotice from '@/components/lyric/LyricMergeNotice.vue';
 import LyricSettings from '@/components/lyric/LyricSettings.vue';
 import PlayerControls from '@/components/lyric/PlayerControls.vue';
+import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import SimplePlayBar from '@/components/player/SimplePlayBar.vue';
 import { useCoverTransition } from '@/composables/useCoverTransition';
 import { useWordTimedPlayback } from '@/composables/useWordTimedPlayback';
@@ -273,6 +293,7 @@ const backgroundImageStyle = computed(() => {
   };
 });
 const showStickyHeader = ref(false);
+const showSongSettings = ref(false);
 const lyricSettingsRef = ref<InstanceType<typeof LyricSettings>>();
 const isSongChanging = ref(false);
 const isFullScreen = ref(false);
@@ -386,6 +407,7 @@ watch(nowIndex, () => {
 watch(
   () => isVisible.value,
   () => {
+    if (!isVisible.value) showSongSettings.value = false;
     if (isVisible.value) {
       nextTick(() => {
         lrcScroll('instant');

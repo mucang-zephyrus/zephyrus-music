@@ -757,10 +757,12 @@ watch(
   }
 
   &.playlist-open.play-bar-mini.is-menu-hide {
-    right: 12px;
+    right: auto;
     bottom: calc(var(--safe-area-inset-bottom, 0px) + 8px);
     left: 12px;
-    width: calc(100% - 24px);
+    /* 宽屏下收敛为固定宽度队列卡（左下角），内容与表面同框不溢出 */
+    width: min(480px, calc(100vw - 24px));
+    overflow: hidden;
     height: min(62dvh, 500px);
     min-height: 310px;
     border-color: var(--m-outline-variant, var(--m-border));

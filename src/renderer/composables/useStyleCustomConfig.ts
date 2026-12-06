@@ -1,5 +1,6 @@
 import { computed, onUnmounted, ref } from 'vue';
 
+import { useImportedStyleFont } from '@/composables/useImportedStyleFont';
 import {
   createPlayerStyleConfig,
   resolvePlayerStyleConfig,
@@ -7,6 +8,7 @@ import {
 } from '@/config/playerStyleConfig';
 import type { MobilePlayerStyleKey, PlayerStyleCustomConfig } from '@/types/playerStyle';
 import { ensureFontLoaded } from '@/utils/fontLoader';
+import { resolveStyleFontWeight } from '@/utils/styleFontWeight';
 
 export function useStyleCustomConfig(styleKey: MobilePlayerStyleKey) {
   const savedConfig = ref<PlayerStyleCustomConfig>(resolvePlayerStyleConfig(styleKey));
@@ -16,7 +18,6 @@ export function useStyleCustomConfig(styleKey: MobilePlayerStyleKey) {
       const saved = localStorage.getItem('music-full-config');
       const parsed = saved ? JSON.parse(saved) : {};
       savedConfig.value = resolvePlayerStyleConfig(styleKey, parsed.styleCustomConfig?.[styleKey]);
-      installCustomFont(styleKey, savedConfig.value);
       if (savedConfig.value.mode === 'custom' && savedConfig.value.builtinFontId) {
         void ensureFontLoaded(savedConfig.value.builtinFontId);
       }
@@ -26,6 +27,8 @@ export function useStyleCustomConfig(styleKey: MobilePlayerStyleKey) {
   }
 
   load();
+
+  const importedFont = useImportedStyleFont(() => savedConfig.value);
 
   const handler = () => load();
   window.addEventListener('music-full-config-updated', handler);
@@ -37,24 +40,32 @@ export function useStyleCustomConfig(styleKey: MobilePlayerStyleKey) {
 
   const isCustom = computed(() => savedConfig.value.mode === 'custom');
   const config = computed(() =>
-    isCustom.value ? savedConfig.value : createPlayerStyleConfig(styleKey)
+    isCustom.value
+      ? {
+          ...savedConfig.value,
+          customFontFamily: importedFont.value?.family,
+          fontWeight: resolveStyleFontWeight(
+            savedConfig.value.fontWeight ?? 600,
+            importedFont.value?.weight
+          ),
+          wordDropFontWeight: resolveStyleFontWeight(
+            savedConfig.value.wordDropFontWeight ?? 900,
+            importedFont.value?.weight
+          )
+        }
+      : {
+          ...createPlayerStyleConfig(styleKey),
+          ...(styleKey === 'flashLyrics'
+            ? {
+                flashReduceMotion: savedConfig.value.flashReduceMotion,
+                climaxJumpSync: savedConfig.value.climaxJumpSync,
+                shaderTint: savedConfig.value.shaderTint,
+                flashWholeLine: savedConfig.value.flashWholeLine
+              }
+            : {})
+        }
   );
   const effects = computed(() => resolvePlayerStyleEffects(styleKey, savedConfig.value));
 
   return { config, effects, isCustom, reload: load };
-}
-
-function installCustomFont(styleKey: MobilePlayerStyleKey, config: PlayerStyleCustomConfig) {
-  const elementId = `user-style-font-${styleKey}`;
-  document.getElementById(elementId)?.remove();
-  if (
-    config.mode !== 'custom' ||
-    !config.customFontFamily ||
-    !config.customFontData?.startsWith('data:')
-  )
-    return;
-  const style = document.createElement('style');
-  style.id = elementId;
-  style.textContent = `@font-face { font-family: '${config.customFontFamily}'; src: url('${config.customFontData}'); font-display: swap; }`;
-  document.head.appendChild(style);
 }

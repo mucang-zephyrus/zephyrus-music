@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SYSTEM_LANGUAGE } from '@i18n/languages';
 import { getLanguageOptions } from '@i18n/utils';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -6,14 +7,17 @@ import { useI18n } from 'vue-i18n';
 import { useSettingsStore } from '@/store/modules/settings';
 
 const settingsStore = useSettingsStore();
-const { locale } = useI18n();
+const { t } = useI18n();
 
 // 使用自动导入的语言选项
-const languages = getLanguageOptions();
+const languages = computed(() => [
+  { label: t('settings.basic.autoTheme'), value: SYSTEM_LANGUAGE },
+  ...getLanguageOptions()
+]);
 
 // 使用计算属性来获取当前语言
 const currentLanguage = computed({
-  get: () => locale.value,
+  get: () => settingsStore.setData.language,
   set: (value) => {
     settingsStore.setLanguage(value);
   }

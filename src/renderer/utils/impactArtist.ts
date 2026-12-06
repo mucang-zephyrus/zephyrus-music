@@ -1,5 +1,11 @@
 const hanName = /^(?=.*\p{Script=Han})[\p{Script=Han}\p{M}\d\s·・.'’&!-]+$/u;
 const latinName = /^(?=.*\p{Script=Latin})[\p{Script=Latin}\p{M}\d\s.'’&!?+\-·]+$/u;
+const knownUnspacedAliases = new Map([
+  ['灯诱', 'LampLure'],
+  ['燈誘', 'LampLure'],
+  ['秘密行动', 'STOLEN'],
+  ['秘密行動', 'STOLEN']
+]);
 
 function bilingualAlias(first: string, second: string) {
   if (hanName.test(first) && latinName.test(second)) return { chinese: first, english: second };
@@ -25,7 +31,12 @@ function parseArtist(name: string) {
     name.match(/^(.*\p{Script=Latin})(\p{Script=Han}.*)$/u);
   if (!unspaced) return null;
   const pair = bilingualAlias(unspaced[1], unspaced[2]);
-  if (pair && (/(?:乐队|樂隊|组合|組合)$/u.test(pair.chinese) || /\S\s+\S/u.test(pair.english))) {
+  if (
+    pair &&
+    (knownUnspacedAliases.get(pair.chinese) === pair.english ||
+      /(?:乐队|樂隊|组合|組合)$/u.test(pair.chinese) ||
+      /\S\s+\S/u.test(pair.english))
+  ) {
     return pair;
   }
   return null;

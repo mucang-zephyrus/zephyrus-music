@@ -50,28 +50,27 @@
       ></button>
     </div>
 
-    <lyric-player
+    <incremental-amll-lyrics
       v-if="renderAmllPlayer"
       ref="playerRef"
       class="amll-player"
       :style="scrollPlayerStyle"
       :lyric-lines="amllLines"
+      :source-key="lyricSourceKey"
       :current-time="currentTimeMs"
       :disabled="amllDisabled"
       :playing="isPlaying && !amllDisabled"
-      align-anchor="center"
       :align-position="lyricAlignPosition"
       :enable-spring="springEnabled"
       :enable-blur="blurEnabled"
       :enable-scale="!androidNative && !reduceMotion"
-      :word-fade-width="1"
-      :optimize-options="optimizeOptions"
       @line-click="handleLineClick"
+      @lines-updated="syncSelectionDecorations"
     >
       <template #bottom-line>
         <lyric-merge-notice :visible="!playback.usingTtml.value && !selectMode" />
       </template>
-    </lyric-player>
+    </incremental-amll-lyrics>
 
     <div v-else-if="hasSourceLyrics" class="lyric-transition-placeholder" aria-hidden="true">
       {{ transitionLyricText }}
@@ -104,25 +103,34 @@ import type {
   LyricLineMouseEvent,
   LyricPlayer as CoreLyricPlayer
 } from '@applemusic-like-lyrics/core';
-import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/vue';
-import { computed, isRef, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import IncrementalAmllLyrics from '@/components/lyric/IncrementalAmllLyrics.vue';
 import LyricMergeNotice from '@/components/lyric/LyricMergeNotice.vue';
 import { useLyricSelectionSurface } from '@/composables/useLyricSelectionSurface';
 import { useMeasuredLyricMount } from '@/composables/useMeasuredLyricMount';
 import { useMobilePlayerTransition } from '@/composables/useMobilePlayerTransition';
 import { useWordTimedPlayback } from '@/composables/useWordTimedPlayback';
+import { projectedLyricSongKey } from '@/hooks/MusicHook';
+import {
+  aiLyricTranslationEnabled,
+  lyricOptions,
+  useAiLyricTranslation
+} from '@/services/aiLyricTranslation';
 import { isAndroidNative } from '@/services/androidNative';
 import { audioService } from '@/services/audioService';
+import { currentLyricMergeContext, lyricSongKey } from '@/services/lyricMergePolicy';
 import { registerMobileBackLayer } from '@/services/mobileBackStack';
+import { useAmllStore } from '@/store/modules/amll';
 import { usePlayerStore } from '@/store/modules/player';
 import { DEFAULT_LYRIC_CONFIG, type LyricConfig, normalizeLyricAlignment } from '@/types/lyric';
 import type { SelectedLyric } from '@/types/share';
+import { amllLineIdentity } from '@/utils/amllIncrementalPlayer';
 import { followAmllLayout } from '@/utils/amllLayoutFollow';
 import {
+  type IndexedAmllLyricLine,
   lyricLineText,
-  MOBILE_AMLL_OPTIMIZE_OPTIONS,
   providerLyricsToAmll,
   ttmlLyricsToAmll
 } from '@/utils/amllLyricAdapter';
@@ -137,13 +145,14 @@ const props = withDefaults(
   { backCloses: false, active: true, followLayout: false }
 );
 const emit = defineEmits<{ close: []; interact: []; generatePoster: [lyrics: SelectedLyric[]] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const playerStore = usePlayerStore();
+const amllStore = useAmllStore();
 const playback = useWordTimedPlayback();
 const lyricSelection = useLyricSelectionSurface();
 const playerTransition = useMobilePlayerTransition();
 const selectionOwner = Symbol('amll-mobile-scrolling-lyrics');
-const playerRef = ref<LyricPlayerRef | null>(null);
+const playerRef = ref<InstanceType<typeof IncrementalAmllLyrics> | null>(null);
 const rootRef = ref<HTMLElement | null>(null);
 const config = ref<LyricConfig>({ ...DEFAULT_LYRIC_CONFIG });
 const reduceMotion = ref(false);
@@ -174,8 +183,6 @@ let suppressedLineSourceIndex: number | null = null;
 let unregisterBackLayer: (() => void) | null = null;
 const androidNative = isAndroidNative();
 const backLayerId = `mobile-scrolling-lyrics-${++scrollingLyricsInstanceId}`;
-
-const optimizeOptions = MOBILE_AMLL_OPTIMIZE_OPTIONS;
 
 const currentTimeMs = computed(() => Math.max(0, Math.round(playback.correctedTime.value * 1000)));
 const isPlaying = computed(() => playerStore.isPlaying);
@@ -228,19 +235,84 @@ const springEnabled = computed(() => !reduceMotion.value);
 const blurEnabled = computed(
   () => !androidNative && !reduceMotion.value && !isPointerScrolling.value && !amllDisabled.value
 );
-const allAmllLines = computed<LyricLine[]>(() => {
-  if (playback.usingTtml.value && playback.lyric.value) {
-    return ttmlLyricsToAmll(playback.lyric.value);
-  }
-  return providerLyricsToAmll(playback.displayLines.value);
-});
+const currentSongKey = computed(() => lyricSongKey(playerStore.currentSong));
+const emptyLines: IndexedAmllLyricLine[] = [];
+const committedLyrics = shallowRef<{
+  songKey: string;
+  sourceKey: string;
+  lines: IndexedAmllLyricLine[];
+} | null>(null);
+watch(
+  () => {
+    const song = playerStore.currentSong;
+    if (!song?.id) return null;
+    const songKey = currentSongKey.value;
+    if (playback.usingTtml.value && playback.lyric.value) {
+      return {
+        songKey,
+        sourceKey: JSON.stringify([songKey, 'ttml', amllStore.currentSource, song.lyricsUrl]),
+        lines: ttmlLyricsToAmll(playback.lyric.value)
+      };
+    }
+    if (projectedLyricSongKey.value !== songKey) return null;
+    const context = currentLyricMergeContext.value;
+    return {
+      songKey,
+      sourceKey: JSON.stringify([
+        songKey,
+        'provider',
+        context?.songKey === songKey ? context.sourceId : playback.source.value
+      ]),
+      lines: providerLyricsToAmll(playback.displayLines.value)
+    };
+  },
+  (ready) => {
+    // The provider clears provenance while recomputing the same song. Keep its
+    // last complete projection until the new lines and source arrive together.
+    if (ready || committedLyrics.value?.songKey !== currentSongKey.value)
+      committedLyrics.value = ready;
+  },
+  { immediate: true }
+);
+const lyricSourceKey = computed(() =>
+  committedLyrics.value?.songKey === currentSongKey.value ? committedLyrics.value.sourceKey : ''
+);
+const allAmllLines = computed(() =>
+  lyricSourceKey.value ? committedLyrics.value!.lines : emptyLines
+);
 const hasSourceLyrics = computed(() => allAmllLines.value.some((line) => lyricLineText(line)));
+const aiRequest = computed(() => {
+  const song = playerStore.currentSong;
+  if (
+    !aiLyricTranslationEnabled ||
+    !lyricOptions.showTranslation ||
+    !props.backCloses ||
+    !playerMountAllowed.value ||
+    !pageVisible.value ||
+    !song?.id ||
+    allAmllLines.value.some((line) => line.translatedLyric?.trim())
+  ) {
+    return null;
+  }
+
+  const lines = allAmllLines.value.map(lyricLineText);
+  if (!lines.some(Boolean)) return null;
+  const language = locale.value;
+  return {
+    key: JSON.stringify([lyricSourceKey.value, language, lines]),
+    language,
+    lines
+  };
+});
+const aiTranslations = useAiLyricTranslation(aiRequest);
 const amllLines = computed(() =>
   deepPlainLines(
-    allAmllLines.value.map((line) => ({
+    allAmllLines.value.map((line, index) => ({
       ...line,
-      translatedLyric: config.value.showTranslation ? line.translatedLyric : '',
-      romanLyric: config.value.showRomanization ? line.romanLyric : ''
+      translatedLyric: lyricOptions.showTranslation
+        ? line.translatedLyric || aiTranslations.value?.[index] || ''
+        : '',
+      romanLyric: lyricOptions.showRomanization ? line.romanLyric : ''
     }))
   )
 );
@@ -248,12 +320,8 @@ const amllLines = computed(() =>
 // AMLL setLyricLines 内部 structuredClone 整个行数组:store 响应式 Proxy
 // (TTML 翻译/罗马音数组按引用透出)无法克隆会抛 DataCloneError,
 // 进入 core 前统一 JSON 纯净化
-function deepPlainLines(lines: LyricLine[]): LyricLine[] {
-  try {
-    return JSON.parse(JSON.stringify(lines)) as LyricLine[];
-  } catch {
-    return lines;
-  }
+function deepPlainLines(lines: IndexedAmllLyricLine[]): IndexedAmllLyricLine[] {
+  return JSON.parse(JSON.stringify(lines)) as IndexedAmllLyricLine[];
 }
 // v-show on the host reports zero heights to AMLL's virtualized lyric rows.
 // Those measurements survive re-entry and progressively hide the whole song.
@@ -285,6 +353,29 @@ const isAllSelected = computed(
   () =>
     selectableIndices.value.length > 0 && selectedSet.value.size === selectableIndices.value.length
 );
+
+watch([amllLines, lyricSourceKey], ([next, source], [previous, previousSource]) => {
+  if (!selectMode.value) return;
+  if (source !== previousSource) {
+    exitSelectMode();
+    return;
+  }
+
+  const nextByIdentity = new Map<string, number[]>();
+  next.forEach((line, index) => {
+    const identity = amllLineIdentity(line);
+    const matches = nextByIdentity.get(identity);
+    if (matches) matches.push(index);
+    else nextByIdentity.set(identity, [index]);
+  });
+  const selection = new Set<number>();
+  previous.forEach((line, index) => {
+    const match = nextByIdentity.get(amllLineIdentity(line))?.shift();
+    if (match !== undefined && selectedSet.value.has(index)) selection.add(match);
+  });
+  selectedSet.value = selection;
+  updateSelectionSurface();
+});
 
 function loadConfig() {
   try {
@@ -320,9 +411,7 @@ type AmllPlayerRuntime = Pick<CoreLyricPlayer, 'calcLayout' | 'update'> & {
 };
 
 function resolvedAmllPlayer(): AmllPlayerRuntime | null {
-  const exposed = playerRef.value?.lyricPlayer as unknown;
-  const player = isRef(exposed) ? exposed.value : exposed;
-  return player && typeof player === 'object' ? (player as AmllPlayerRuntime) : null;
+  return (playerRef.value?.lyricPlayer as AmllPlayerRuntime | null | undefined) ?? null;
 }
 
 watch(
@@ -668,17 +757,6 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('music-full-config-updated', handleConfigUpdate);
 });
-
-// 切歌:歌词行重建后滚动进度自动切到顶端(新歌首行)
-watch(
-  () => playerStore.currentSong?.id,
-  async () => {
-    if (!hasMountedPlayer.value) return;
-    await nextTick();
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    resolvedAmllPlayer()?.resetScroll?.();
-  }
-);
 
 onBeforeUnmount(() => {
   unregisterBackLayer?.();

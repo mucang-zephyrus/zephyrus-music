@@ -38,9 +38,29 @@
         @touchstart="onSwipeCloseTouchStart"
         @touchend="onSwipeCloseTouchEnd"
       >
+        <flash-lyrics-scene
+          v-if="isFlash"
+          :inputs="cloudPlayback.inputs.value"
+          :active="sceneActive"
+          :controls="controlsVisible && !overlayMode"
+          :song="cloudSong"
+          :duration="playMusic?.dt ? playMusic.dt / 1000 : allTime"
+          :climaxes="flashClimaxes"
+          :font="selectedFontFamily"
+          :custom-background="customBackgroundActive"
+          :show-translation="auxiliaryConfig.showTranslation"
+          :show-roman="auxiliaryConfig.showRomanization"
+          :reduced="flashReduced"
+          :jump-sync="String(styleCfg.climaxJumpSync || 'random')"
+          :shader-tint="String(styleCfg.shaderTint || 'default')"
+          :whole-line="styleCfg.flashWholeLine === true"
+          :style="lyricsUnderlayStyle"
+        />
+        <section-video-background v-else @visibility="videoVisible = $event" />
         <word-cloud-background
           v-if="visualStyle === 'wordCloud'"
           :preset="String(styleCfg.cloudBackground || 'cover')"
+          :video-visible="videoVisible"
           :cover="coverUrl"
           :theme="themeColor"
           :raw-color="averageThemeColor"
@@ -51,12 +71,13 @@
           :song-key="cloudSong.key"
         />
         <dot-matrix-scene
+          :transparent-background="videoVisible"
           v-if="visualStyle === 'dotMatrix'"
           :inputs="cloudPlayback.inputs.value"
           :time="cloudPlayback.time.value"
           :playing="playerStore.isPlaying"
           :active="sceneActive"
-          :font="cloudFont"
+          :font="selectedFontFamily"
           :config="styleCfg"
           :song="cloudSong"
           :show-translation="auxiliaryConfig.showTranslation"
@@ -65,6 +86,7 @@
           :style="lyricsUnderlayStyle"
         />
         <impact-scene
+          :transparent-background="videoVisible"
           v-else-if="visualStyle === 'impact'"
           :title="playMusic?.name || ''"
           :artists="trackArtists"
@@ -83,7 +105,7 @@
           :style="lyricsUnderlayStyle"
         />
         <word-cloud-scene
-          v-else
+          v-else-if="visualStyle === 'wordCloud'"
           :inputs="cloudPlayback.inputs.value"
           :time="cloudPlayback.time.value"
           :duration="allTime"
@@ -115,9 +137,10 @@
 
         <!-- 半透明遮罩 + 滚动歌词（点击歌词时显示） -->
         <div
-          v-show="showFullLyrics || lyricsSwipePreview || risePreviewing"
+          v-show="backdropProgress > 0"
           class="lyrics-mask"
-          :style="riseMaskStyle || lyricsBackdropStyle"
+          :style="{ '--immersive-backdrop-progress': backdropProgress }"
+          :class="{ 'backdrop-interactive': showFullLyrics }"
           @click="closeImmersive()"
         ></div>
         <mobile-comments-overlay :gesture="commentsSwipe" />
@@ -186,6 +209,7 @@
         <mobile-controls-area
           :visible="controlsVisible && !overlayMode"
           :is-fullscreen="showFullLyrics"
+          :lyrics-progress="lyricsProgress"
           @close="closeImmersive"
           @showPlaylist="openPlaylist"
           @show-settings="showPlayerSettings = true"
@@ -212,6 +236,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import MobileCommentsOverlay from '@/components/comment/MobileCommentsOverlay.vue';
 import DotMatrixScene from '@/components/lyric/DotMatrixScene.vue';
+import FlashLyricsScene from '@/components/lyric/FlashLyricsScene.vue';
 import ImpactScene from '@/components/lyric/ImpactScene.vue';
 import LyricImmersiveHeader from '@/components/lyric/LyricImmersiveHeader.vue';
 import MobileControlsArea from '@/components/lyric/MobileControlsArea.vue';
@@ -220,6 +245,7 @@ import WordCloudBackground from '@/components/lyric/WordCloudBackground.vue';
 import WordCloudScene from '@/components/lyric/WordCloudScene.vue';
 import ImmersivePlaylistPanel from '@/components/player/ImmersivePlaylistPanel.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import SectionVideoBackground from '@/components/player/SectionVideoBackground.vue';
 import PosterShareModal from '@/components/share/PosterShareModal.vue';
 import { useCommentsPage } from '@/composables/useCommentsPage';
 import {
@@ -236,6 +262,7 @@ import { useSwipeClose } from '@/composables/useSwipeClose';
 import { useTapToggle } from '@/composables/useTapToggle';
 import { useWordCloudPlayback } from '@/composables/useWordCloudPlayback';
 import { allTime, playMusic } from '@/hooks/MusicHook';
+import { useCommunityDataStore } from '@/store/modules/communityData';
 import { usePlayerStore } from '@/store/modules/player';
 import { useStyleEngineStore } from '@/store/modules/styleEngine';
 import { DEFAULT_LYRIC_CONFIG } from '@/types/lyric';
@@ -243,12 +270,16 @@ import { impactSaturation } from '@/utils/impactGlass';
 
 // ==================== Props ====================
 
+const videoVisible = ref(false);
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   background: { type: String, default: '' },
   overlayMode: { type: Boolean, default: false },
   // These canvas styles share controls, gestures, and immersive panels.
-  visualStyle: { type: String as () => 'wordCloud' | 'dotMatrix' | 'impact', default: 'wordCloud' }
+  visualStyle: {
+    type: String as () => 'wordCloud' | 'dotMatrix' | 'impact' | 'flashLyrics',
+    default: 'wordCloud'
+  }
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -270,7 +301,7 @@ const {
   style: lyricsSwipeStyle,
   overlayStyle: lyricsOverlayStyle,
   underlayStyle: lyricsUnderlayStyle,
-  backdropStyle: lyricsBackdropStyle,
+  openProgress: lyricsSwipeOpenProgress,
   previewing: lyricsSwipePreview,
   onPointerDown: onLyricsSwipePointerDown,
   onPointerMove: onLyricsSwipePointerMove,
@@ -297,13 +328,15 @@ const {
   risePreviewing,
   immersiveProgress,
   riseOverlayStyle,
-  riseMaskStyle,
+  backdropProgress,
+  lyricsProgress,
   closeImmersive,
   resetOnGestureClose
 } = useStyleImmersiveLyrics({
   showFullLyrics,
   closeAnimated: closeLyricsAnimated,
-  swipePreviewing: () => lyricsSwipePreview.value
+  swipePreviewing: () => lyricsSwipePreview.value,
+  swipeOpenProgress: () => lyricsSwipeOpenProgress.value
 });
 const immersiveHeaderCollapse = useStyleImmersiveHeaderCollapse(closeImmersive);
 const immersiveHeaderDragStyle = computed(() =>
@@ -347,7 +380,12 @@ const impactAccentVars = computed(() => {
     .trim();
   return { '--accent-color': impactSaturation(accent || '#ffffff', saturation) };
 });
-const cloudPlayback = useWordCloudPlayback();
+const isFlash = computed(() => props.visualStyle === 'flashLyrics');
+const cloudPlayback = useWordCloudPlayback(isFlash.value);
+const community = useCommunityDataStore();
+const flashClimaxes = computed(() =>
+  community.currentSongId === String(playMusic.value?.id) ? community.climaxSegments : []
+);
 
 if (props.visualStyle === 'impact') {
   watch(
@@ -377,6 +415,9 @@ const isVisible = computed({
 });
 const motionPreference = usePreferredReducedMotion();
 const reduceMotion = computed(() => motionPreference.value === 'reduce');
+const flashReduced = computed(
+  () => reduceMotion.value || styleCfg.value.flashReduceMotion === true
+);
 const showPlayerSettings = computed({
   get: () => playerStore.playerSettingsVisible,
   set: (value) => playerStore.setPlayerSettingsVisible(value)
@@ -549,7 +590,7 @@ function openPlaylist() {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  --immersive-backdrop-shade: 0.5;
   z-index: 8;
   cursor: pointer;
 }

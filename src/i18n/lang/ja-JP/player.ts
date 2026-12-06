@@ -1,4 +1,29 @@
 export default {
+  sectionVideo: {
+    mvLoading: 'MVを確認中…',
+    mvAvailable: 'この曲にはMVがあります',
+    mvUnavailable: 'この曲にはMVがありません',
+    mvUnsupported: 'この配信元は楽曲のMVに対応していません',
+    mvFailed: 'MVを確認できませんでした',
+    retryMv: '再試行',
+    songSettings: '楽曲設定',
+    title: '区間ビデオ',
+    source: 'ソース',
+    mv: '曲のMV',
+    local: '読み込んだ動画',
+    offset: '同期オフセット（秒）',
+    pick: '動画を選択',
+    missing: '動画が見つかりません。選び直してください。',
+    sections: '再生区間',
+    empty: '選択できる区間がありません。',
+    stale: '区間の境界が変わりました。該当区間を選び直してください。',
+    clearStale: '無効な選択を解除',
+    failed: '保存できませんでした。',
+    climax: 'サビ',
+    interlude: '間奏',
+    outro: 'アウトロ',
+    other: 'その他の区間'
+  },
   impact: {
     rough: '輪郭を粗くする',
     distress: 'かすれの強さ',
@@ -10,6 +35,18 @@ export default {
     lyricSaturation: '歌詞の彩度',
     layoutSaturation: 'レイアウトの彩度',
     swapArtistLanguages: 'アーティスト名の中国語と英語を入れ替える'
+  },
+  flashLyrics: {
+    reduceMotion: '視覚効果の動きを減らす',
+    wholeLine: '行全体を強制表示',
+    climaxJumpSync: 'クライマックス跳転同期',
+    jumpSyncRandom: 'ランダム',
+    jumpSyncBpm: 'BPMに同期',
+    jumpSyncBeat: 'ドラムに同期',
+    jumpSyncEnergy: 'エネルギーに同期',
+    shaderTint: '背景の色付け',
+    tintDefault: 'デフォルト',
+    tintSong: '曲に合わせる'
   },
   dotMatrix: {
     shape: 'セルの形',
@@ -166,6 +203,7 @@ export default {
   // プレイヤースタイル
   styles: {
     impact: 'インパクト',
+    flashLyrics: 'ドリフト',
     dotMatrix: 'ドットマトリクス',
     wordCloud: 'ワードクラウド',
     default: 'デフォルト',
@@ -195,6 +233,10 @@ export default {
     styleDefaultFont: 'スタイル標準',
     fontWeight: 'フォントの太さ',
     importFont: 'フォントを読み込む',
+    fontTooLarge: '30 MB 以下のフォントファイルを選択してください。',
+    fixedFontWeight: '固定ウェイト',
+    fontImportFailed:
+      'フォントを読み込めません。ファイルやブラウザーのストレージ設定を確認してください。',
     showArtwork: 'カバーを表示',
     showLyricsZone: '歌詞エリアを表示',
     showTrackInfo: 'カバー下に曲名とアーティストを表示',
@@ -328,6 +370,14 @@ export default {
     continuePlaying: 'プレイリスト',
     fromSource: '{name} から',
     clearQueue: '再生キューを削除'
+  },
+  lyricTools: {
+    comments: 'コメント',
+    translation: '訳',
+    romanization: '音',
+    aiThanks: 'AIサービスを提供する曦演智能に感謝します',
+    aiLoading: '歌詞を翻訳中',
+    aiFailed: 'AI 翻訳は一時的に利用できません。翻訳をオフにしてから再度オンにしてください。'
   },
   commentPanel: {
     commentsCount: 'コメント {n}件',

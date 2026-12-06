@@ -1,6 +1,7 @@
 export default {
   title: 'Download Manager',
   browserDownloadStarted: 'Download started',
+  audioTagsUnavailable: 'Saved the original audio without writing tags for {count} track(s).',
   localMusic: 'Local Music',
   count: '{count} songs in total',
   clearAll: 'Clear All',

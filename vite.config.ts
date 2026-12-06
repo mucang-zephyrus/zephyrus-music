@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'path';
 import AutoImport from 'unplugin-auto-import/vite';
@@ -8,6 +10,7 @@ import viteCompression from 'vite-plugin-compression';
 import VueDevTools from 'vite-plugin-vue-devtools';
 
 import packageInfo from './package.json';
+import { amllIncrementalExports } from './scripts/vite-amll-incremental';
 import { TEST_TARGET_VERSION } from './src/renderer/targetVersion';
 
 const appVersion =
@@ -17,6 +20,16 @@ if (!/^\d+\.\d+\.\d+(?:-test\d+)?$/.test(appVersion)) {
   throw new Error(`Invalid app version: ${appVersion}`);
 }
 
+const isTestBuild = /-test\d+$/.test(appVersion);
+const testNotesPath = resolve('docs/test/releases', `v${appVersion}.md`);
+const testReleaseNotes =
+  isTestBuild && existsSync(testNotesPath) ? readFileSync(testNotesPath, 'utf8').trim() : '';
+const testAgreementNoticePath = resolve('docs/test/agreement-notice.md');
+const testAgreementNotice =
+  isTestBuild && existsSync(testAgreementNoticePath)
+    ? readFileSync(testAgreementNoticePath, 'utf8').trim()
+    : '';
+
 const testVersionCode = Number(process.env.ZEPHYRUS_TEST_VERSION_CODE ?? 0);
 if (!Number.isSafeInteger(testVersionCode) || testVersionCode < 0) {
   throw new Error('Invalid Android versionCode');
@@ -25,7 +38,9 @@ if (!Number.isSafeInteger(testVersionCode) || testVersionCode < 0) {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
-    __TEST_VERSION_CODE__: JSON.stringify(testVersionCode)
+    __TEST_VERSION_CODE__: JSON.stringify(testVersionCode),
+    __TEST_RELEASE_NOTES__: JSON.stringify(testReleaseNotes),
+    __TEST_AGREEMENT_NOTICE__: JSON.stringify(testAgreementNotice)
   },
   base: './',
   envDir: resolve('.'),
@@ -38,7 +53,9 @@ export default defineConfig({
       '@i18n': resolve('src/i18n')
     }
   },
+  optimizeDeps: { exclude: ['@applemusic-like-lyrics/core'] },
   plugins: [
+    amllIncrementalExports(),
     vue(),
     {
       name: 'zephyrus-release-version',

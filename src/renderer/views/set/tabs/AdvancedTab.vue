@@ -38,16 +38,19 @@
         <setting-item mode="direct" :title="t('settings.basic.animation')">
           <template #description>
             <div class="flex items-center gap-2">
-              <n-switch v-model:value="setData.noAnimate">
-                <template #checked>{{ t('common.off') }}</template>
-                <template #unchecked>{{ t('common.on') }}</template>
-              </n-switch>
+              <settings-capsule
+                :model-value="!setData.noAnimate"
+                :aria-label="t('settings.basic.animation')"
+                @update:model-value="setData.noAnimate = !$event"
+              />
               <span>{{ t('settings.basic.animationDesc') }}</span>
             </div>
           </template>
           <template #action>
             <div class="flex items-center gap-2">
-              <span v-if="!isMobile" class="text-sm text-gray-400">{{ setData.animationSpeed }}x</span>
+              <span v-if="!isMobile" class="text-sm text-gray-400"
+                >{{ setData.animationSpeed }}x</span
+              >
               <div class="w-40 max-md:w-auto flex justify-end">
                 <n-slider
                   v-if="!isMobile"
@@ -94,7 +97,9 @@
             <div v-if="unlockKeyError" class="text-xs text-red-400 mt-1">{{ unlockKeyError }}</div>
           </template>
           <template #action>
-            <s-btn v-if="unlockKeyValid" variant="danger" @click="removeUnlockKey"> 移除口令 </s-btn>
+            <s-btn v-if="unlockKeyValid" variant="danger" @click="removeUnlockKey">
+              移除口令
+            </s-btn>
           </template>
         </setting-item>
 
@@ -121,6 +126,7 @@ import { useI18n } from 'vue-i18n';
 import { getUserDetail } from '@/api/login';
 import { clearUnlockKey, getUnlockKey, saveUnlockKey, verifyUnlockKey } from '@/api/unlockKey';
 import CookieSettingsModal from '@/components/settings/CookieSettingsModal.vue';
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import { useUserStore } from '@/store/modules/user';
 import { isMobile } from '@/utils';
 
@@ -228,13 +234,11 @@ function removeUnlockKey() {
 }
 
 onMounted(() => {
-
   // 初始化解锁密钥状态
   if (getUnlockKey()) {
     unlockKeyValid.value = true;
   }
 });
-
 </script>
 
 <style scoped>

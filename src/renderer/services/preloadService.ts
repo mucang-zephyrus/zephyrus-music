@@ -18,9 +18,11 @@ import { iosAudioProtection } from './iosAudioProtection';
  */
 export { isIosSafari } from '@/utils/platform';
 
+export class AudioPreloadInvalidatedError extends Error {}
+
 class PreloadService {
-  private loadingPromises: Map<string | number, Promise<Howl>> = new Map();
-  private preloadedSounds: Map<string | number, Howl> = new Map();
+  private loadingPromises = new Map<SongResult['id'], { url: string; promise: Promise<Howl> }>();
+  private preloadedSounds = new Map<SongResult['id'], { url: string; sound: Howl }>();
 
   /**
    * 加载并验证音频
@@ -28,38 +30,36 @@ class PreloadService {
    * 如果已经加载完成，返回缓存的 Howl 实例
    */
   public async load(song: SongResult): Promise<Howl> {
-    if (!song || !song.id) {
+    if (!song || !song.id || !song.playMusicUrl) {
       throw new Error('无效的歌曲对象');
     }
+    const { id, playMusicUrl: url } = song;
 
     // 1. 检查是否有正在进行的加载
-    if (this.loadingPromises.has(song.id)) {
-      return this.loadingPromises.get(song.id)!;
-    }
+    const pending = this.loadingPromises.get(id);
+    if (pending?.url === url) return pending.promise;
 
     // 2. 检查是否有已完成的缓存
-    if (this.preloadedSounds.has(song.id)) {
-      const sound = this.preloadedSounds.get(song.id)!;
-      // 检查 URL 是否变化（本地歌曲可能重新编码 URL）
-      if (sound.state() === 'loaded') {
-        return sound;
-      } else {
-        // 如果缓存的音频状态不正常，清理并重新加载
-        this.preloadedSounds.delete(song.id);
-      }
-    }
+    const cached = this.peek(song);
+    if (cached) return cached;
 
     // 3. 开始新的加载过程
-    const loadPromise = this._performLoad(song);
-    this.loadingPromises.set(song.id, loadPromise);
-
-    try {
-      const sound = await loadPromise;
-      this.preloadedSounds.set(song.id, sound);
-      return sound;
-    } finally {
-      this.loadingPromises.delete(song.id);
-    }
+    const promise = this._performLoad(song)
+      .then((sound) => {
+        if (this.loadingPromises.get(id)?.promise === promise) {
+          this.preloadedSounds.get(id)?.sound.unload();
+          this.preloadedSounds.set(id, { url, sound });
+        } else {
+          sound.unload();
+          throw new AudioPreloadInvalidatedError('Audio preload was replaced or cleared');
+        }
+        return sound;
+      })
+      .finally(() => {
+        if (this.loadingPromises.get(id)?.promise === promise) this.loadingPromises.delete(id);
+      });
+    this.loadingPromises.set(id, { url, promise });
+    return promise;
   }
 
   /**
@@ -152,30 +152,20 @@ class PreloadService {
    */
   public cancel(songId: string | number) {
     if (this.preloadedSounds.has(songId)) {
-      const sound = this.preloadedSounds.get(songId)!;
-      sound.unload();
+      this.preloadedSounds.get(songId)!.sound.unload();
       this.preloadedSounds.delete(songId);
     }
-    // loadingPromises 中的任务会继续执行，但因为 preloadedSounds 中没有记录，
-    // 下次请求时会重新加载（或者我们可以让 _performLoad 检查一个取消标记，但这增加了复杂性）
-  }
-
-  /**
-   * 获取已预加载的音频实例（如果存在），不从缓存移除
-   * 用于 crossfade 前检查是否已预加载就绪
-   */
-  public getPreloadedSound(songId: string | number): Howl | undefined {
-    return this.preloadedSounds.get(songId);
+    this.loadingPromises.delete(songId);
   }
 
   /**
    * 非消费式获取：检查预加载实例是否就绪但不移除
    * crossfade 成功启动后才应调用 consume 移除
    */
-  public peek(songId: string | number): Howl | undefined {
-    const sound = this.preloadedSounds.get(songId);
-    if (sound && sound.state() === 'loaded') {
-      return sound;
+  public peek(song: SongResult): Howl | undefined {
+    const cached = this.preloadedSounds.get(song.id);
+    if (cached && cached.url === song.playMusicUrl && cached.sound.state() === 'loaded') {
+      return cached.sound;
     }
     return undefined;
   }
@@ -186,10 +176,10 @@ class PreloadService {
    * 仅在确认使用该实例后调用（如 crossfade 成功启动后）
    * @returns 预加载的 Howl 实例，如果没有则返回 undefined
    */
-  public consume(songId: string | number): Howl | undefined {
-    const sound = this.preloadedSounds.get(songId);
+  public consume(song: SongResult): Howl | undefined {
+    const sound = this.peek(song);
     if (sound) {
-      this.preloadedSounds.delete(songId);
+      this.preloadedSounds.delete(song.id);
       return sound;
     }
     return undefined;
@@ -199,7 +189,7 @@ class PreloadService {
    * 清理所有预加载资源
    */
   public clearAll() {
-    this.preloadedSounds.forEach((sound) => sound.unload());
+    this.preloadedSounds.forEach(({ sound }) => sound.unload());
     this.preloadedSounds.clear();
     this.loadingPromises.clear();
   }

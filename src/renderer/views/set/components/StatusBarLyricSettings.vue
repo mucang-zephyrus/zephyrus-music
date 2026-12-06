@@ -5,7 +5,11 @@
         <strong>{{ st('enable') }}</strong
         ><small>{{ st('enableDesc') }}</small>
       </div>
-      <n-switch :value="config.enabled" @update:value="setEnabled" />
+      <settings-capsule
+        :model-value="config.enabled"
+        @update:model-value="setEnabled"
+        :aria-label="st('enable')"
+      />
     </div>
 
     <div class="preview-toolbar">
@@ -71,7 +75,7 @@
         <strong>{{ st('wordByWord') }}</strong
         ><small>{{ st('wordByWordDesc') }}</small>
       </div>
-      <n-switch v-model:value="config.wordByWord" />
+      <settings-capsule v-model="config.wordByWord" :aria-label="st('wordByWord')" />
     </div>
 
     <div class="setting-line width-mode-line">
@@ -161,9 +165,10 @@
       <article v-for="part in surfaceParts" :key="part.key" class="color-control surface-control">
         <div class="surface-control-heading">
           <strong>{{ part.label }}</strong>
-          <n-switch
-            :value="surfaceEnabled(part.key)"
-            @update:value="setSurfaceEnabled(part.key, $event)"
+          <settings-capsule
+            :model-value="surfaceEnabled(part.key)"
+            @update:model-value="setSurfaceEnabled(part.key, $event)"
+            :aria-label="part.label"
           />
         </div>
         <template v-if="surfaceEnabled(part.key)">
@@ -206,15 +211,15 @@
 </template>
 
 <script setup lang="ts">
-import { useMessage } from 'naive-ui';
 import { useDebounceFn } from '@vueuse/core';
+import { useMessage } from 'naive-ui';
 import type { Ref } from 'vue';
 import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppColorPicker from '@/components/common/AppColorPicker.vue';
 import AppSelect from '@/components/common/AppSelect.vue';
-
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 import {
   applyStatusBarLyricLiveConfig,
   hasStatusBarLyricPermission,

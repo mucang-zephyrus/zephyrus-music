@@ -1,6 +1,7 @@
 export default {
   title: '다운로드 관리',
   browserDownloadStarted: '다운로드를 시작했습니다',
+  audioTagsUnavailable: '{count}곡의 태그를 기록하지 못해 원본 오디오를 다운로드했습니다.',
   localMusic: '로컬 음악',
   count: '총 {count}곡',
   clearAll: '기록 지우기',

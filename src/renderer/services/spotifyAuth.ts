@@ -149,7 +149,9 @@ async function handleSpotifyCallbackInternal(callbackUrl: string): Promise<boole
 
     if (error) {
       const description = url.searchParams.get('error_description');
-      throw new Error(description ? `Spotify 授权失败：${description}` : `Spotify 授权失败：${error}`);
+      throw new Error(
+        description ? `Spotify 授权失败：${description}` : `Spotify 授权失败：${error}`
+      );
     }
 
     if (!code) {
@@ -210,7 +212,7 @@ async function exchangeCodeForToken(code: string, verifier: string): Promise<Spo
 }
 
 /** 用 refresh_token 续期 access_token */
-async function refreshAccessToken(refreshToken: string): Promise<SpotifyTokens> {
+export async function refreshAccessToken(refreshToken: string): Promise<SpotifyTokens> {
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: refreshToken,

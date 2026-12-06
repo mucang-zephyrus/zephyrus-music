@@ -1,4 +1,18 @@
 export default {
+  agreement: {
+    title: '使用者協議',
+    read: '請閱讀使用者協議。',
+    exit: '不同意並離開',
+    decline: '不同意',
+    accept: '同意並進入',
+    closeTab: '您可以關閉此分頁離開。'
+  },
+  trialPlayback: {
+    title: '試聽版本',
+    description: '目前播放的是試聽版本，登入即可聽完整版。',
+    keepListening: '繼續試聽',
+    login: '前往登入'
+  },
   smartLyricMerge: {
     legacySnapshot: '目前保留的是舊版歌詞快照，取得原始歌詞後才會啟用智慧處理。',
     notice: '該歌詞運用了智慧翻譯合併演算法，如有錯誤，點此處回饋',
@@ -68,6 +82,11 @@ export default {
   update: {
     title: '發現新版本',
     currentVersion: '目前版本',
+    brandNew: '全新版本',
+    welcomeTitle: '您已更新至',
+    whatsNew: '新功能',
+    done: '完成',
+    viewTesters: '更新鳴謝',
     cancel: '暫不更新',
     checking: '檢查更新中...',
     prepareDownload: '準備下載...',

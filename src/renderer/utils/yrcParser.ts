@@ -22,6 +22,7 @@ export interface LyricLine {
   readonly duration: number;
   /** 完整文本内容 */
   readonly fullText: string;
+  readonly reliableEndTime?: number | null;
   /** 单词数组 */
   readonly words: readonly WordData[];
 }
@@ -249,12 +250,14 @@ const parseLrcLine = (line: string): ParseResult<LyricLine> => {
 
   const startTime = minutes * 60000 + seconds * 1000 + milliseconds;
   const inlineWords = parseInlineLrcWords(rawText, startTime);
+  const lastWord = inlineWords?.words.at(-1);
 
   return {
     success: true,
     data: {
       startTime,
       duration: 0, // LRC格式没有持续时间信息
+      reliableEndTime: lastWord?.duration ? lastWord.startTime + lastWord.duration : null,
       fullText: inlineWords?.fullText ?? text,
       words: inlineWords?.words ?? []
     }
@@ -340,6 +343,7 @@ const parseWordByWordLine = (line: string): ParseResult<LyricLine> => {
     data: {
       startTime,
       duration,
+      reliableEndTime: duration > 0 ? startTime + duration : null,
       fullText,
       words
     }

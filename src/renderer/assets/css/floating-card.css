@@ -22,22 +22,16 @@
 }
 
 .player-style-surface :is(.lyrics-mask, .lyrics-backdrop) {
-  -webkit-backdrop-filter: blur(var(--immersive-backdrop-blur, 12px));
-  backdrop-filter: blur(var(--immersive-backdrop-blur, 12px));
-  transition:
-    opacity 260ms ease,
-    backdrop-filter 260ms ease,
-    display 260ms allow-discrete;
+  --immersive-backdrop-blur: calc(12px * var(--immersive-backdrop-progress, 0));
+  background: rgb(
+    0 0 0 / calc(var(--immersive-backdrop-shade, 0.5) * var(--immersive-backdrop-progress, 0))
+  );
+  -webkit-backdrop-filter: blur(var(--immersive-backdrop-blur));
+  backdrop-filter: blur(var(--immersive-backdrop-blur));
+  pointer-events: none;
 }
-.player-style-surface :is(.lyrics-mask, .lyrics-backdrop)[style*='display: none'] {
-  --immersive-backdrop-blur: 0px;
-  opacity: 0;
-}
-@starting-style {
-  .player-style-surface :is(.lyrics-mask, .lyrics-backdrop) {
-    --immersive-backdrop-blur: 0px;
-    opacity: 0;
-  }
+.player-style-surface :is(.lyrics-mask, .lyrics-backdrop).backdrop-interactive {
+  pointer-events: auto;
 }
 .song-change-enter-active,
 .song-change-leave-active {

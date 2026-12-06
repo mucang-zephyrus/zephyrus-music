@@ -1,6 +1,21 @@
 export default {
+  agreement: {
+    title: '이용약관',
+    read: '이용약관(중국어)을 읽어 주세요.',
+    exit: '동의하지 않고 종료',
+    decline: '동의하지 않음',
+    accept: '동의하고 계속',
+    closeTab: '이 탭을 닫으면 종료할 수 있습니다.'
+  },
+  trialPlayback: {
+    title: '미리 듣기',
+    description: '현재 재생 중인 곡은 미리 듣기입니다. 로그인하면 전체 곡을 들을 수 있습니다.',
+    keepListening: '계속 듣기',
+    login: '로그인'
+  },
   smartLyricMerge: {
-    legacySnapshot: '이전 버전의 가사 스냅샷을 유지하고 있습니다. 원본 가사를 가져온 뒤에만 스마트 처리를 다시 적용합니다.',
+    legacySnapshot:
+      '이전 버전의 가사 스냅샷을 유지하고 있습니다. 원본 가사를 가져온 뒤에만 스마트 처리를 다시 적용합니다.',
     notice: '이 가사에는 스마트 번역 병합이 적용되었습니다. 오류가 있으면 여기를 눌러 알려 주세요.',
     title: '스마트 가사 병합 피드백',
     explanation:
@@ -70,6 +85,11 @@ export default {
   update: {
     title: '새 버전 발견',
     currentVersion: '현재 버전',
+    brandNew: '새 버전',
+    welcomeTitle: '업데이트 완료',
+    whatsNew: '새 기능',
+    done: '완료',
+    viewTesters: '테스터 크레딧',
     cancel: '나중에 업데이트',
     checking: '업데이트 확인 중...',
     prepareDownload: '다운로드 준비 중...',

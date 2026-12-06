@@ -10,25 +10,21 @@
   >
     <n-space vertical>
       <p>{{ t('settings.system.cacheClearTitle') }}</p>
-      <n-checkbox-group v-model:value="selectedTypes">
-        <n-space vertical>
-          <n-checkbox
-            v-for="option in clearCacheOptions"
-            :key="option.key"
-            :value="option.key"
-            :label="option.label"
-          >
-            <template #default>
-              <div>
-                <div>{{ t(`settings.system.cacheTypes.${option.key}.label`) }}</div>
-                <div class="text-gray-400 text-sm">
-                  {{ t(`settings.system.cacheTypes.${option.key}.description`) }}
-                </div>
-              </div>
-            </template>
-          </n-checkbox>
-        </n-space>
-      </n-checkbox-group>
+      <div
+        v-for="option in clearCacheOptions"
+        :key="option.key"
+        class="flex items-center justify-between gap-3"
+      >
+        <div>
+          <div>{{ option.label }}</div>
+          <div class="text-gray-400 text-sm">{{ option.description }}</div>
+        </div>
+        <settings-capsule
+          :model-value="selectedTypes.includes(option.key)"
+          :aria-label="option.label"
+          @update:model-value="setSelected(option.key, $event)"
+        />
+      </div>
     </n-space>
   </n-modal>
 </template>
@@ -36,6 +32,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import SettingsCapsule from '@/components/settings/SettingsCapsule.vue';
 
 const props = defineProps({
   show: {
@@ -49,6 +47,11 @@ const emit = defineEmits(['update:show', 'confirm']);
 const { t } = useI18n();
 const visible = ref(props.show);
 const selectedTypes = ref<string[]>([]);
+
+function setSelected(key: string, selected: boolean) {
+  if (selected) selectedTypes.value.push(key);
+  else selectedTypes.value = selectedTypes.value.filter((type) => type !== key);
+}
 
 const clearCacheOptions = ref([
   {

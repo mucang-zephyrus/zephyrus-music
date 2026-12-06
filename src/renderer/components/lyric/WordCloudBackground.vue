@@ -1,5 +1,10 @@
 <template>
-  <div class="word-cloud-background" :data-background="kind" aria-hidden="true">
+  <div
+    class="word-cloud-background"
+    :class="{ 'fluid-over-video': videoVisible && (kind === 'liquid' || kind === 'ether') }"
+    :data-background="kind"
+    aria-hidden="true"
+  >
     <div
       v-if="kind === 'cover'"
       class="cloud-cover-bg"
@@ -59,6 +64,7 @@ import { probeEtherSupport } from '@/utils/etherFluid';
 
 const props = defineProps<{
   preset: string;
+  videoVisible?: boolean;
   cover: string;
   theme: string;
   rawColor: string;
@@ -105,9 +111,14 @@ const colors = computed(() => ['#000000', props.theme, '#ffffff']);
 .word-cloud-background {
   position: absolute;
   inset: 0;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
   background: #101215;
+}
+.word-cloud-background.fluid-over-video {
+  z-index: 0;
+  opacity: 0.45;
 }
 .cloud-cover-bg {
   position: absolute;

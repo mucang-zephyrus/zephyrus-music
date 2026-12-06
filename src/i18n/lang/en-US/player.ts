@@ -1,4 +1,29 @@
 export default {
+  sectionVideo: {
+    mvLoading: 'Checking for a music video…',
+    mvAvailable: 'Music video available',
+    mvUnavailable: 'No music video for this song',
+    mvUnsupported: 'This source doesn’t support song music videos',
+    mvFailed: 'Couldn’t check for a music video',
+    retryMv: 'Retry',
+    songSettings: 'Song settings',
+    title: 'Section video',
+    source: 'Source',
+    mv: 'Song music video',
+    local: 'Imported video',
+    offset: 'Sync offset (seconds)',
+    pick: 'Choose video',
+    missing: 'This video is missing. Choose it again.',
+    sections: 'Playback sections',
+    empty: 'No sections available.',
+    stale: 'Section boundaries changed. Select the affected sections again.',
+    clearStale: 'Clear outdated selections',
+    failed: 'Could not save. Try again.',
+    climax: 'Climax',
+    interlude: 'Interlude',
+    outro: 'Outro',
+    other: 'Other section'
+  },
   impact: {
     rough: 'Rough edges',
     distress: 'Random ink wear',
@@ -10,6 +35,18 @@ export default {
     lyricSaturation: 'Lyric saturation',
     layoutSaturation: 'Layout saturation',
     swapArtistLanguages: 'Swap Chinese and English artist names'
+  },
+  flashLyrics: {
+    reduceMotion: 'Reduce motion',
+    wholeLine: 'Force whole-line lyrics',
+    climaxJumpSync: 'Climax jump sync',
+    jumpSyncRandom: 'Random',
+    jumpSyncBpm: 'On BPM',
+    jumpSyncBeat: 'On drums',
+    jumpSyncEnergy: 'On energy',
+    shaderTint: 'Background tint',
+    tintDefault: 'Default',
+    tintSong: 'Follow song'
   },
   dotMatrix: {
     shape: 'Cell shape',
@@ -164,6 +201,7 @@ export default {
   // Player styles
   styles: {
     impact: 'Impact',
+    flashLyrics: 'Adrift',
     dotMatrix: 'Dot Matrix',
     wordCloud: 'Word cloud',
     default: 'Default',
@@ -193,6 +231,9 @@ export default {
     styleDefaultFont: 'Style Default',
     fontWeight: 'Font Weight',
     importFont: 'Import Font',
+    fontTooLarge: 'Font files must not exceed 30 MB.',
+    fixedFontWeight: 'Fixed weight',
+    fontImportFailed: 'Could not import the font. Check the file or browser storage settings.',
     showArtwork: 'Show artwork',
     showLyricsZone: 'Show lyrics area',
     showTrackInfo: 'Show track name & artist under artwork',
@@ -326,6 +367,14 @@ export default {
     continuePlaying: 'Playlist',
     fromSource: 'From {name}',
     clearQueue: 'Clear Play Queue'
+  },
+  lyricTools: {
+    comments: 'Comments',
+    translation: 'Tr',
+    romanization: 'Ro',
+    aiThanks: 'Thanks to 曦演智能 for providing AI services',
+    aiLoading: 'Translating lyrics',
+    aiFailed: 'AI translation unavailable. Toggle translation off and on to retry.'
   },
   commentPanel: {
     commentsCount: '{n} comments',

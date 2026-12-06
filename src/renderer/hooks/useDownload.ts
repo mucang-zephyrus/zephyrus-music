@@ -1,18 +1,35 @@
 import { Capacitor } from '@capacitor/core';
 import { cloneDeep } from 'lodash';
 import { useMessage } from 'naive-ui';
+import type { Picture } from 'taglib-wasm';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { fetchLyricText, withLyricCacheTimeout } from '@/api/lyricResource';
 import { getMusicLrc } from '@/api/music';
-import { getServerSongDetail, isServerSongResult } from '@/api/serverSongs';
-import { getSongUrl } from '@/store/modules/player';
-import type { SongResult } from '@/types/music';
+import { getServerSongMetadata } from '@/api/serverSongs';
+import { getSongUrl, loadBestLyric } from '@/hooks/usePlayerHooks';
+import { useLyricSourceStore } from '@/store/modules/lyricSource';
+import type { ILyric, SongResult } from '@/types/music';
+import { getImgUrl } from '@/utils';
+import { coverSampleUrl } from '@/utils/coverSample';
+import { buildDownloadLyricTags } from '@/utils/downloadLyricTags';
+import { parseTtmlToILyric } from '@/utils/localMusicUtils';
+import { resolveServerSongId } from '@/utils/serverSongIdentity';
+import { parseTimedLyrics } from '@/utils/timedLyrics';
 
 export const mobileDownloadProgress = ref<Record<string, number>>({});
 
+function songArtists(song: SongResult): string[] {
+  return (
+    [song.ar, song.artists, song.song?.artists]
+      .find((artists) => artists?.length)
+      ?.map((artist: { name: string }) => artist.name) ?? []
+  );
+}
+
 function songFilename(song: SongResult): string {
-  const artists = (song.ar || song.artists || song.song?.artists)?.map((a) => a.name).join(',');
+  const artists = songArtists(song).join(',');
   const name = artists ? `${song.name} - ${artists}` : song.name;
   return name.replace(/[<>:"/\\|?*]/g, '_').trim() || String(song.id);
 }
@@ -26,6 +43,85 @@ function triggerBrowserDownload(url: string, filename: string) {
   document.body.appendChild(link);
   link.click();
   link.remove();
+}
+
+async function fetchCover(song: SongResult): Promise<Picture | undefined> {
+  const url = getImgUrl(
+    song.picUrl || song.al?.picUrl || song.album?.picUrl || song.song?.album?.picUrl,
+    '500y500'
+  );
+  if (!url || /(?:^|\/)default_cover\.png(?:[?#]|$)/.test(url)) return;
+  for (const source of new Set([coverSampleUrl(url), url])) {
+    if (!source) continue;
+    const response = await fetch(source, { signal: AbortSignal.timeout(6000) }).catch(
+      () => undefined
+    );
+    if (!response?.ok) continue;
+    const blob = await response.blob();
+    if (!/^image\/(?:jpeg|png)$/.test(blob.type) || blob.size > 8 * 1024 * 1024) continue;
+    return {
+      type: 'FrontCover',
+      mimeType: blob.type,
+      data: new Uint8Array(await blob.arrayBuffer())
+    };
+  }
+  return undefined;
+}
+
+async function loadDownloadLyric(song: SongResult, embedded?: string): Promise<ILyric | undefined> {
+  if (embedded) {
+    const lyric = parseTtmlToILyric(embedded) ?? parseTimedLyrics(embedded);
+    if (lyric.lrcArray.length) return lyric;
+  }
+
+  const lyricSources = useLyricSourceStore();
+  const override = lyricSources.getSongOverride(song.id);
+  if ((override ?? lyricSources.effectiveOrder()[0]) === 'ttml') {
+    try {
+      const [{ getAmllLyricForSong }, { ttmlToTimedLines }] = await Promise.all([
+        import('@/api/amllLyrics'),
+        import('@/services/ttmlParser')
+      ]);
+      const ttml = await getAmllLyricForSong(song);
+      if (ttml?.lines.length) {
+        const lrcArray = ttmlToTimedLines(ttml);
+        if (lrcArray.length) {
+          return {
+            lrcArray,
+            lrcTimeArray: lrcArray.map((line) => (line.startTime ?? 0) / 1000),
+            hasWordByWord: lrcArray.some((line) => line.hasWordByWord),
+            format: 'ttml'
+          };
+        }
+      }
+    } catch (error) {
+      console.warn('Could not load TTML lyrics for download:', error);
+    }
+  }
+
+  return loadBestLyric(song).catch((error) => {
+    console.warn('Could not load lyrics for download:', error);
+    return song.lyric;
+  });
+}
+
+async function fetchAudio(url: string, onProgress?: (progress: number) => void): Promise<Blob> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const total = Number(response.headers.get('content-length') || 0);
+  if (!onProgress || !total || !response.body) return response.blob();
+
+  const reader = response.body.getReader();
+  const chunks: BlobPart[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value as Uint8Array<ArrayBuffer>);
+    loaded += value.length;
+    onProgress(Math.min(99, Math.round((loaded / total) * 100)));
+  }
+  return new Blob(chunks, { type: response.headers.get('content-type') || '' });
 }
 
 async function saveNativeFile(blob: Blob, filename: string) {
@@ -58,8 +154,12 @@ export const useDownload = () => {
   const saveMusic = async (song: SongResult) => {
     let url: string | undefined;
     let type: string | undefined;
-    if (isServerSongResult(song)) {
-      url = song.playMusicUrl || (await getServerSongDetail(String(song.platformId))).audioUrl;
+    const serverId = resolveServerSongId(song);
+    const serverDetail = serverId
+      ? getServerSongMetadata(serverId).catch(() => undefined)
+      : undefined;
+    if (serverId) {
+      url = song.playMusicUrl || (await serverDetail)?.audioUrl;
     } else {
       const audio = await getSongUrl(song.id, cloneDeep(song), true);
       if (typeof audio === 'string') {
@@ -71,44 +171,69 @@ export const useDownload = () => {
     }
     if (!url) throw new Error(t('songItem.message.getUrlFailed'));
 
-    const mediaExtension = /\.(flac|mp3|m4a|aac|ogg|opus|wav|webm)(?:[?#]|$)/i.exec(url)?.[1];
-    const ext = mediaExtension || (/^(flac|mp3|m4a|aac|ogg|opus|wav|webm)$/i.test(type || '') ? type : 'mp3');
-    const filename = `${songFilename(song)}.${ext}`;
-    if (!Capacitor.isNativePlatform()) {
-      if (new URL(url, location.href).origin === location.origin) {
-        triggerBrowserDownload(url, filename);
-      } else {
-        // Browsers ignore the download attribute for cross-origin URLs.
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const objectUrl = URL.createObjectURL(await response.blob());
-        triggerBrowserDownload(objectUrl, filename);
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    const knownExt = /^(flac|mp3|m4a|aac|ogg|opus|wav|webm)$/i;
+    const urlExt = /\.(flac|mp3|m4a|aac|ogg|opus|wav|webm)(?:[?#]|$)/i.exec(url)?.[1];
+    const ext = (urlExt || (type && knownExt.test(type) ? type : 'mp3')).toLowerCase();
+    const name = songFilename(song);
+    const progressKey = `${name}.${ext}`;
+    const native = Capacitor.isNativePlatform();
+    if (native) {
+      if (progressKey in mobileDownloadProgress.value) {
+        throw new Error(t('songItem.message.downloading'));
       }
-      return;
+      mobileDownloadProgress.value[progressKey] = 0;
     }
 
-    if (filename in mobileDownloadProgress.value) throw new Error(t('songItem.message.downloading'));
-    mobileDownloadProgress.value[filename] = 0;
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const total = Number(response.headers.get('content-length') || 0);
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('Download stream unavailable');
-
-      const chunks: BlobPart[] = [];
-      let loaded = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value as BlobPart);
-        loaded += value.length;
-        if (total) mobileDownloadProgress.value[filename] = Math.min(100, Math.round((loaded / total) * 100));
+      const [audio, detail, cover, lyric] = await Promise.all([
+        fetchAudio(
+          url,
+          native
+            ? (progress) => {
+                mobileDownloadProgress.value[progressKey] = progress;
+              }
+            : undefined
+        ),
+        serverDetail,
+        fetchCover(song).catch(() => undefined),
+        // A slow lyric source should not prevent the audio file from being saved.
+        withLyricCacheTimeout(
+          Promise.resolve(serverDetail).then(async (detail) => {
+            const lyricUrl = detail?.lyricsUrl || song.lyricsUrl;
+            const text = lyricUrl ? await fetchLyricText(lyricUrl, 5000, false) : null;
+            return loadDownloadLyric(song, text ?? undefined);
+          }),
+          song.lyric,
+          8000
+        )
+      ]);
+      const tags = {
+        TITLE: detail?.name || song.name,
+        ARTIST: (detail?.artists.length ? detail.artists : songArtists(song)).join(', '),
+        ALBUM: detail?.album || song.al?.name || song.album?.name || song.song?.album?.name || '',
+        ALBUMARTIST: detail?.albumArtist || '',
+        COMPOSER: detail?.composer || '',
+        GENRE: detail?.genre || '',
+        DATE: detail?.year || '',
+        TRACKNUMBER: detail?.track || '',
+        ...buildDownloadLyricTags(lyric)
+      };
+      let file = { blob: audio, ext, tagged: false };
+      try {
+        const { writeDownloadAudioTags } = await import('@/services/downloadAudioTags');
+        file = await writeDownloadAudioTags(audio, ext, tags, cover);
+      } catch (error) {
+        console.warn('Could not write download tags:', error);
       }
-      return await saveNativeFile(new Blob(chunks), filename);
+
+      const filename = `${name}.${file.ext}`;
+      if (native) return { path: await saveNativeFile(file.blob, filename), tagged: file.tagged };
+      const objectUrl = URL.createObjectURL(file.blob);
+      triggerBrowserDownload(objectUrl, filename);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      return { tagged: file.tagged };
     } finally {
-      delete mobileDownloadProgress.value[filename];
+      if (native) delete mobileDownloadProgress.value[progressKey];
     }
   };
 
@@ -116,8 +241,13 @@ export const useDownload = () => {
     if (isDownloading.value) return;
     isDownloading.value = true;
     try {
-      const savedPath = await saveMusic(song);
-      message.success(savedPath ? `${t('favorite.downloadSuccess')} · ${savedPath}` : t('download.browserDownloadStarted'));
+      const saved = await saveMusic(song);
+      if (!saved.tagged) message.warning(t('download.audioTagsUnavailable', { count: 1 }));
+      message.success(
+        saved.path
+          ? `${t('favorite.downloadSuccess')} · ${saved.path}`
+          : t('download.browserDownloadStarted')
+      );
     } catch (error) {
       console.error('Download error:', error);
       message.error(t('songItem.message.downloadFailed'));
@@ -135,18 +265,26 @@ export const useDownload = () => {
     isDownloading.value = true;
     try {
       let failed = 0;
+      let untagged = 0;
       for (const song of songs) {
         try {
-          await saveMusic(song);
+          if (!(await saveMusic(song)).tagged) untagged++;
         } catch (error) {
           failed++;
           console.error('Download error:', song.name, error);
         }
       }
+      if (untagged) message.warning(t('download.audioTagsUnavailable', { count: untagged }));
       if (failed) {
         message.error(`${t('favorite.downloadFailed')} (${failed}/${songs.length})`);
       } else {
-        message.success(t(Capacitor.isNativePlatform() ? 'favorite.downloadSuccess' : 'download.browserDownloadStarted'));
+        message.success(
+          t(
+            Capacitor.isNativePlatform()
+              ? 'favorite.downloadSuccess'
+              : 'download.browserDownloadStarted'
+          )
+        );
       }
     } finally {
       isDownloading.value = false;
@@ -179,7 +317,13 @@ export const useDownload = () => {
     }
   };
 
-  return { isDownloading, downloadMusic, downloadLyric, batchDownloadMusic, mobileDownloadProgress };
+  return {
+    isDownloading,
+    downloadMusic,
+    downloadLyric,
+    batchDownloadMusic,
+    mobileDownloadProgress
+  };
 };
 
 /**

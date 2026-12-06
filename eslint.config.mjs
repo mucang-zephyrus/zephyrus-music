@@ -55,7 +55,12 @@ export default [
         defineEmits: 'readonly',
         // TypeScript 全局类型
         NodeJS: 'readonly',
-        ScrollBehavior: 'readonly'
+        ScrollBehavior: 'readonly',
+        // 构建期注入的全局量（vite define）
+        __APP_VERSION__: 'readonly',
+        __TEST_VERSION_CODE__: 'readonly',
+        __TEST_RELEASE_NOTES__: 'readonly',
+        __TEST_AGREEMENT_NOTICE__: 'readonly'
       }
     },
     plugins: {
@@ -128,6 +133,11 @@ export default [
       },
       globals: {
         ...globals.browser,
+        // 构建期注入的全局量（vite define）
+        __APP_VERSION__: 'readonly',
+        __TEST_VERSION_CODE__: 'readonly',
+        __TEST_RELEASE_NOTES__: 'readonly',
+        __TEST_AGREEMENT_NOTICE__: 'readonly',
         // Vue 3 特定全局变量
         defineProps: 'readonly',
         defineEmits: 'readonly',

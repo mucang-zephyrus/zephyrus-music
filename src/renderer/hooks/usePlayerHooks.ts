@@ -18,6 +18,7 @@ import { getImageLinearBackground } from '@/utils/linearColor';
 import { isUsableLyric } from '@/utils/lyricValidation';
 import { resolveServerSongId } from '@/utils/serverSongIdentity';
 import { mergeAuxiliaryLyrics, parseTimedLyrics } from '@/utils/timedLyrics';
+import { shouldRefreshTrialSource, type TrialPlaybackSource } from '@/utils/trialPlayback';
 
 const { message } = createDiscreteApi(['message']);
 
@@ -34,7 +35,8 @@ export const getSongUrl = async (
   id: string | number,
   songData: SongResult,
   isDownloaded: boolean = false,
-  requestId?: string
+  requestId?: string,
+  onTrialSource?: (source: TrialPlaybackSource) => void
 ) => {
   const numericId = typeof id === 'string' ? parseInt(id, 10) : id;
 
@@ -63,7 +65,13 @@ export const getSongUrl = async (
       try {
         const matchedSong = await resolveNeteaseMatch(songData);
         if (matchedSong) {
-          const matchedUrl = await getSongUrl(matchedSong.id, matchedSong, isDownloaded, requestId);
+          const matchedUrl = await getSongUrl(
+            matchedSong.id,
+            matchedSong,
+            isDownloaded,
+            requestId,
+            onTrialSource
+          );
           if (matchedUrl) return matchedUrl;
         }
       } catch (error) {
@@ -116,7 +124,16 @@ export const getSongUrl = async (
               throw new Error('Request cancelled');
             }
             if (isDownloaded) return url;
-            return normalizeAudioUrl(url);
+            const normalized = normalizeAudioUrl(url);
+            if (normalized) {
+              onTrialSource?.({
+                url: normalized,
+                platform: songData.platform,
+                evidence: 'check-duration',
+                requestedAnonymously: !cookie.trim()
+              });
+            }
+            return normalized;
           }
         } catch (error) {
           if ((error as Error).message === 'Request cancelled') throw error;
@@ -206,6 +223,8 @@ export const getSongUrl = async (
     }
 
     // 正常获取URL流程
+    const { hasNeteasePlaybackCredentials } = await import('@/services/trialPlaybackAccount');
+    const requestedAnonymously = !hasNeteasePlaybackCredentials();
     const { data } = await getMusicUrl(numericId, isDownloaded);
 
     // 验证请求
@@ -219,14 +238,34 @@ export const getSongUrl = async (
       const isTrial = !!songDetail.freeTrialInfo;
 
       if (hasNoUrl || isTrial) {
-        const res = await getParsingMusicUrl(numericId, cloneDeep(songData));
+        const res = await getParsingMusicUrl(numericId, cloneDeep(songData)).catch((error) => {
+          if (
+            isDownloaded ||
+            hasNoUrl ||
+            !isTrial ||
+            (error as Error).message === 'Request cancelled'
+          ) {
+            throw error;
+          }
+          return null;
+        });
         // 验证请求
         if (requestId && !playbackRequestManager.isRequestValid(requestId)) {
           throw new Error('Request cancelled');
         }
         if (isDownloaded) return res?.data?.data as any;
-        const parsedUrl = res?.data?.data?.url || null;
-        return normalizeAudioUrl(parsedUrl);
+        const parsedUrl = normalizeAudioUrl(res?.data?.data?.url || null);
+        const trialUrl = isTrial ? normalizeAudioUrl(songDetail.url) : null;
+        if (parsedUrl && parsedUrl !== trialUrl) return parsedUrl;
+        if (trialUrl) {
+          onTrialSource?.({
+            url: trialUrl,
+            platform: 'netease',
+            evidence: 'platform-preview',
+            requestedAnonymously
+          });
+        }
+        return parsedUrl || trialUrl;
       }
 
       if (isDownloaded) return songDetail as any;
@@ -426,7 +465,6 @@ async function loadNeteaseProviderLyric(id: string | number): Promise<ILyric> {
     if (!lyricData) {
       const response = await getMusicLrc(numericId);
       lyricData = response?.data?.data || response?.data || {};
-
     }
     const hasYrc = Boolean(lyricData?.yrc?.lyric);
     const lyric = createProviderLyric(
@@ -682,8 +720,6 @@ export const useLyrics = () => {
  * 获取歌曲详情
  */
 export const useSongDetail = () => {
-  const { getSongUrl } = useSongUrl();
-
   const getSongDetail = async (
     playMusic: SongResult,
     requestId?: string,
@@ -692,6 +728,16 @@ export const useSongDetail = () => {
     // 验证请求
     if (requestId && !playbackRequestManager.isRequestValid(requestId)) {
       throw new Error('Request cancelled');
+    }
+
+    // Restored queue items can contain a blob URL from a previous document.
+    if (typeof playMusic.id === 'string' && playMusic.id.startsWith('web-file:')) {
+      const { useLocalMusicStore } = await import('@/store/modules/localMusic');
+      const library = useLocalMusicStore();
+      await library.loadFromCache();
+      const entry = library.musicList.find((item) => item.id === playMusic.id);
+      if (!entry?.fileUrl) throw new Error('找不到本地音频，请重新导入');
+      return { ...playMusic, playMusicUrl: entry.fileUrl, playLoading: false };
     }
 
     // 云端托管歌曲：已有直链 URL，跳过网易云 URL 获取
@@ -740,8 +786,28 @@ export const useSongDetail = () => {
     }
 
     try {
+      let trialPlaybackSource =
+        playMusic.playMusicUrl === playMusic.trialPlaybackSource?.url
+          ? playMusic.trialPlaybackSource
+          : undefined;
+      if (trialPlaybackSource?.requestedAnonymously) {
+        const { hasTrialPlatformCredentials } = await import('@/services/trialPlaybackAccount');
+        if (
+          shouldRefreshTrialSource(
+            trialPlaybackSource,
+            playMusic.playMusicUrl,
+            hasTrialPlatformCredentials
+          )
+        ) {
+          playMusic = { ...playMusic, playMusicUrl: undefined };
+          trialPlaybackSource = undefined;
+        }
+      }
       const playMusicUrl =
-        playMusic.playMusicUrl || (await getSongUrl(playMusic.id, playMusic, false, requestId));
+        playMusic.playMusicUrl ||
+        (await getSongUrl(playMusic.id, playMusic, false, requestId, (source) => {
+          trialPlaybackSource = source;
+        }));
 
       // 验证请求
       if (requestId && !playbackRequestManager.isRequestValid(requestId)) {
@@ -768,7 +834,13 @@ export const useSongDetail = () => {
       }
 
       playMusic.playLoading = false;
-      return { ...playMusic, playMusicUrl, backgroundColor, primaryColor } as SongResult;
+      return {
+        ...playMusic,
+        playMusicUrl,
+        trialPlaybackSource,
+        backgroundColor,
+        primaryColor
+      } as SongResult;
     } catch (error) {
       if ((error as Error).message === 'Request cancelled') {
         throw error;
